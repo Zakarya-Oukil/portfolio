@@ -36,3 +36,4 @@ server/messages.json
 artifacts/
 server/messages.json
 deploy-admin/
+dist-escape/

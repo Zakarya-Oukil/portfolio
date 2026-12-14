@@ -10,7 +10,9 @@
     "build:admin": "npm run build && node scripts/pack-admin.mjs",
     "preview": "node node_modules/vite/bin/vite.js preview",
     "start": "node server/start.mjs",
-    "admin:setup": "node scripts/setup-admin.mjs"
+    "admin:setup": "node scripts/setup-admin.mjs",
+    "dev:escape": "node node_modules/vite/bin/vite.js --config vite.escape.config.ts",
+    "build:escape": "node node_modules/typescript/bin/tsc -p escape && node node_modules/vite/bin/vite.js build --config vite.escape.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
