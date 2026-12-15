@@ -4,8 +4,8 @@ var NAMES = { A: 'Zakarya Oukil', B: 'Cherif Alilat' };
 
 var SLIDES = [
   {
-    title: 'The Great Escape', scene: 'title', who: 'A', cover: true,
-    lead: 'How to lock a program up, from chroot to virtual machines',
+    title: 'Program Isolation', scene: 'title', who: 'A', cover: true,
+    lead: 'From chroot to virtual machines',
     notes: 'Press once to start: the alarm sounds and the first cell shuts. Meet PIX. PIX is a program. Today we try to lock it up, and every time we will ask the same question: can it get out? Each cell is a real isolation technique.'
   },
   {
