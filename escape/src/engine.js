@@ -77,7 +77,7 @@ scene.environmentIntensity = .72;
 
 const pix = new THREE.Group(); pix.add(pixG); pix.position.set(0, 2.15, 0); pix.scale.setScalar(.92);
 const hacker = new THREE.Group(); hacker.add(hackerG); hacker.position.set(-2.4, 0, 1.7); hacker.rotation.y = .7; hacker.scale.setScalar(.98);
-scene.add(pix, hacker);
+scene.add(pix);
 // PIX gets its own shell and lights, so infecting it never recolours the cells
 const shell = MATS.ceramic.clone(), shellColor = shell.color.clone(), eyeLed = MATS.led_cyan.clone();
 pixG.traverse((o) => { if (o.material === MATS.ceramic) o.material = shell; else if (o.material === MATS.led_cyan) o.material = eyeLed; });
