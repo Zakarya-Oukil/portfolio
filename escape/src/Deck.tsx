@@ -1,10 +1,11 @@
+import engineUrl from './engine.bundle.js?url';
 import { useEffect } from 'react';
 
 export default function Deck() {
   useEffect(() => {
     const engine = document.createElement('script');
     engine.type = 'module';
-    engine.src = './engine.js';
+    engine.src = engineUrl;
     document.body.appendChild(engine);
     return () => engine.remove();
   }, []);
