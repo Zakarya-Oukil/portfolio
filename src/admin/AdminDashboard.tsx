@@ -7,6 +7,8 @@ import { cachePortfolio, cachedPortfolio, fetchPortfolio, DRAFT_KEY, validPortfo
 import { CommandCenterAdmin, ProjectExtras } from './CommandCenterAdmin';
 import { CyberAppsAdmin } from './CyberAppsAdmin';
 import { MissionHudConfig, MissionHudBadge, MissionHudAction, MissionHudTelemetry, MissionHudResearch, MissionHudStackGroup } from '../os/state';
+import { AppearanceEditor } from './AppearanceEditor';
+import type { Appearance } from '../site/themes/registry';
 
 interface TabItem {
   id: string;
@@ -128,6 +130,7 @@ interface MessageItem {
 }
 
 type AdminSection =
+  | 'look'
   | 'tabs'
   | 'projects'
   | 'icons'
@@ -152,7 +155,7 @@ const SYSTEM_APPS = [
 export function AdminDashboard() {
   const [data, setData] = useState<PortfolioData | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [activeSection, setActiveSection] = useState<AdminSection>('tabs');
+  const [activeSection, setActiveSection] = useState<AdminSection>(() => (window.location.hash === '#look' ? 'look' : 'tabs'));
   const [selectedProjectTab, setSelectedProjectTab] = useState<string>('');
   const [selectedIconOS, setSelectedIconOS] = useState<'macos' | 'ios' | 'android'>('macos');
   const [saving, setSaving] = useState(false);
@@ -1030,6 +1033,7 @@ export function AdminDashboard() {
 
   const navGroups: { title: string; items: { id: AdminSection; label: string; count?: number }[] }[] = [
     { title: 'Site', items: [
+      { id: 'look', label: 'Theme & mask' },
       { id: 'tabs', label: 'Tabs & disciplines', count: data.tabs.length },
       { id: 'projects', label: 'Projects', count: data.projects.length },
       { id: 'icons', label: 'App icons' },
@@ -1110,6 +1114,14 @@ export function AdminDashboard() {
 
         {/* Content Area */}
         <main className="admin-main">
+          {activeSection === 'look' && (
+            <AppearanceEditor
+              value={(data.config as { appearance?: Appearance }).appearance}
+              siteUrl={siteUrl}
+              onChange={appearance => setData({ ...data, config: { ...data.config, appearance } as typeof data.config })}
+            />
+          )}
+
           {/* SECTION: TABS */}
           {activeSection === 'tabs' && (
             <div>

@@ -212,6 +212,12 @@ if ($route === '/api/admin/logout' && $method === 'POST') {
     $cookie('', time() - 3600);
     out(200, ['success' => true]);
 }
+// The chosen theme and masks: public and harmless, so the site on its other origin may read it.
+if ($route === '/api/appearance' && $method === 'GET') {
+    header('Access-Control-Allow-Origin: *');
+    $saved = load_json(is_file("$dataDir/data.json") ? "$dataDir/data.json" : __DIR__ . '/seed.json');
+    out(200, (object)($saved['config']['appearance'] ?? []));
+}
 if ($route === '/api/portfolio-data' && $method === 'GET') {
     $file = is_file("$dataDir/data.json") ? "$dataDir/data.json" : __DIR__ . '/seed.json';
     header('Content-Type: application/json');

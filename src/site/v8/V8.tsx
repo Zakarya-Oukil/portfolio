@@ -9,6 +9,8 @@ import { Link, navigate, usePath } from '../router';
 import { parseRoute, titleFor } from '../routes';
 import { CaseView, IndexView, MissingView, usePageChrome } from '../shared/InnerPages';
 import { MaskHero } from './MaskHero';
+import { useAppearance } from '../themes/appearance';
+import type { MaskOption, Theme } from '../themes/types';
 
 const GITHUB = 'https://github.com/Zakarya-Oukil';
 const LINKEDIN = 'https://www.linkedin.com/in/zakaryaoukil/';
@@ -22,7 +24,6 @@ const PROCESS = [
   ['Report', 'Write it so an engineer can repeat it and a manager can act.']
 ];
 const SKILLS = ['Kali Linux', 'Active Directory', 'Web and API testing', 'Wazuh', 'TheHive', 'MISP', 'Sigma', 'Suricata', 'Python', 'TypeScript', 'React', 'Node.js', 'FastAPI', 'Docker', 'Kubernetes', 'Linux'];
-const TICKER = ['Net defender', 'Red team', 'Blue team', 'Assume breach'];
 
 /** Fades sections in as they arrive. Content is visible without it. */
 function useReveal(key: string) {
@@ -47,12 +48,12 @@ function Head() {
   </header>;
 }
 
-function Hero({ unmasked, setUnmasked }: { unmasked: boolean; setUnmasked: (v: boolean) => void }) {
+function Hero({ theme, mask, unmasked, setUnmasked }: { theme: Theme; mask: MaskOption; unmasked: boolean; setUnmasked: (v: boolean) => void }) {
   const area = useRef<HTMLElement>(null);
   return <section className="rl-hero" ref={area} aria-label="Introduction">
     <div className="rl-grid" aria-hidden="true"><i /><i /></div>
-    <p className="rl-word" aria-hidden="true">DEFENDER</p>
-    <MaskHero unmasked={unmasked} area={area} />
+    <p className="rl-word" aria-hidden="true" key={theme.word} data-long={theme.word.length > 7 || undefined}>{theme.word}</p>
+    <MaskHero theme={theme} mask={mask} unmasked={unmasked} area={area} />
     <div className="rl-id">
       <p className="rl-hello">Hello, I’m</p>
       <h1>Zakarya<br />Oukil</h1>
@@ -75,8 +76,8 @@ function Hero({ unmasked, setUnmasked }: { unmasked: boolean; setUnmasked: (v: b
   </section>;
 }
 
-function Ticker() {
-  const row = [...TICKER, ...TICKER];
+function Ticker({ words }: { words: string[] }) {
+  const row = [...words, ...words];
   return <div className="rl-ticker" aria-hidden="true">
     <div>{[0, 1].map(n => <ul key={n}>{row.map((word, i) => <li key={i}>{word}<em>◄ ►</em></li>)}</ul>)}</div>
   </div>;
@@ -212,6 +213,7 @@ export default function V8() {
   const path = usePath();
   const route = parseRoute(path);
   const [unmasked, setUnmasked] = useState(false);
+  const { theme, mask } = useAppearance();
   usePageChrome('#08080a', 'dark');
   useReveal(path);
   useEffect(() => { document.title = titleFor(route); }, [path]);
@@ -221,13 +223,13 @@ export default function V8() {
     if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
   }, [path]);
 
-  return <div className="rl">
+  return <div className="rl" data-theme={theme.id} style={theme.vars as React.CSSProperties}>
     <a className="rl-skip" href="#main">Skip to content</a>
     <Head />
     <main id="main">
       {route.name === 'home' ? <>
-        <Hero unmasked={unmasked} setUnmasked={setUnmasked} />
-        <Ticker />
+        <Hero theme={theme} mask={mask} unmasked={unmasked} setUnmasked={setUnmasked} />
+        <Ticker words={theme.ticker} />
         <Work />
         <Lens />
         <Credentials />

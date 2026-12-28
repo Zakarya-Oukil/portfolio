@@ -103,6 +103,8 @@ export function createPortfolioApi({ directory = path.resolve('server'), seedFil
         res.setHeader('Set-Cookie', cookie(token, 7 * 86400)); return json(res, 200, { success: true });
       }
       if (route === '/api/admin/logout' && req.method === 'POST') { delete sessions[key]; saveSessions(); res.setHeader('Set-Cookie', cookie('', 0)); return json(res, 200, { success: true }); }
+      // The chosen theme and masks: public and harmless, so the site on its other origin may read it.
+      if (route === '/api/appearance' && req.method === 'GET') { res.setHeader('Access-Control-Allow-Origin', '*'); return json(res, 200, readJson(dataFile, readJson(seedFile, {})).config?.appearance || {}); }
       if (route === '/api/portfolio-data' && req.method === 'GET') return json(res, 200, readJson(dataFile, readJson(seedFile, {})));
       if (route === '/api/mail' && req.method === 'POST') {
         const ip = `mail:${req.socket.remoteAddress}`, attempt = attempts.get(ip);
