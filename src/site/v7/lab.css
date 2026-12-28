@@ -117,3 +117,6 @@
   .v7-register td:nth-child(3) { grid-column: 2; }
   .v7-reg-kind { grid-column: 2; }
 }
+
+/* The lab wears the same black and red as the main site. */
+.v7 { --paper: #08080a; --paper-2: #101014; --paper-3: #191920; --bone: #f2eeee; --dim: #aaa3a5; --faint: #8b8487; --ink: #08080a; --red: #e3121f; --brick: #a30f19; --red-text: #ff5c64; }

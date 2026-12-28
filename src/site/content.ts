@@ -13,10 +13,10 @@ export const PROFILE = {
   name: 'Zakarya Oukil',
   surname: ['Zakarya', 'Oukil'] as const,
   line: 'Junior penetration tester and software engineer, Master’s student in cybersecurity.',
-  statement: 'I am a junior penetration tester and software engineer, and a Master’s candidate in cybersecurity. I hold the eJPT and I am studying for BTL1 and Security+. I build tools end to end, from reconnaissance to threat intelligence to multi-agent systems, and I work with Docker, Kubernetes and VPS hosting.',
+  statement: 'I am a junior penetration tester and software engineer, and a Master’s candidate in cybersecurity. I hold the eJPT and BTL1, and I am studying for Security+. I build tools end to end, from reconnaissance to threat intelligence to multi-agent systems, and I work with Docker, Kubernetes and VPS hosting.',
   credentials: [
     { name: 'eJPT', status: 'Certified', meaning: 'Exam passed and certificate held.' },
-    { name: 'BTL1', status: 'In progress', meaning: 'Studying. Not yet earned.' },
+    { name: 'BTL1', status: 'Certified', meaning: 'Exam passed and certificate held.' },
     { name: 'CompTIA Security+', status: 'In progress', meaning: 'Studying. Not yet earned.' },
     { name: 'Master’s in cybersecurity', status: 'Candidate', meaning: 'Enrolled. Degree not yet awarded.' }
   ] as Credential[]

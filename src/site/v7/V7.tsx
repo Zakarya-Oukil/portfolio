@@ -25,7 +25,7 @@ const LabSheetView = lazy(() => import('../lab/LabPages').then(m => ({ default: 
 gsap.registerPlugin(useGSAP, ScrollTrigger, ScrollSmoother, SplitText, ScrambleTextPlugin);
 const SUBJECT = 'Opportunity for Zakarya Oukil';
 const HERO_TITLE = 'Junior penetration tester and software engineer.';
-const HERO_SUB = 'Master’s student in cybersecurity, eJPT certified, studying for BTL1 and Security+. I build the tools I use, and I keep learning in public.';
+const HERO_SUB = 'Master’s student in cybersecurity, eJPT and BTL1 certified, studying for Security+. I build the tools I use, and I keep learning in public.';
 
 const useMedia = (query: string) => {
   const [match, setMatch] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
@@ -140,7 +140,7 @@ interface RoleRow { id: string; title: string; line: string; comps: string[]; sl
 /** Role text written to match what is actually earned and built. It replaces the older seed text in content data. */
 const ROLE_COPY: Record<string, { title: string; line: string; comps: string[] }> = {
   pentest: { title: 'Offensive security', line: 'Trace the attack path. Explain the exposure. Verify the fix.', comps: ['Reconnaissance and enumeration (eJPT, Zak’s Spider)', 'Host and network penetration testing fundamentals', 'Web application testing basics', 'Writing findings as clear report entries'] },
-  soc: { title: 'SOC and detection', line: 'Learning to connect evidence to detection logic. Studying for BTL1.', comps: ['Sentinel Shield: a phishing-detection platform I built', 'Detection rule formats: Sigma and Suricata (study samples)', 'MITRE ATT&CK for mapping what I learn', 'BTL1 in progress'] },
+  soc: { title: 'SOC and detection', line: 'Connecting evidence to detection logic.', comps: ['Sentinel Shield: a phishing-detection platform I built', 'Detection rule formats: Sigma and Suricata (study samples)', 'MITRE ATT&CK for mapping what I learn', 'BTL1 certified'] },
   systems: { title: 'Systems and DevOps', line: 'Building and running systems I can secure: containers, servers and tooling.', comps: ['Docker and Kubernetes for my own projects', 'Linux server administration on a VPS', 'Studying Linux kernel security and eBPF', 'Full-stack TypeScript tooling (ZakOS)'] }
 };
 const ROWS: RoleRow[] = [

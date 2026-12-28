@@ -6,7 +6,7 @@ export function Detection() {
   const [id, setId] = useState(RULES[0].id);
   const rule = RULES.find(item => item.id === id) || RULES[0];
   return <div>
-    <p className="v7-lab-story">These are study samples: rule formats I am practising while I prepare for BTL1. They are learning material and not production rules, and the notes say where each one would produce false positives.</p>
+    <p className="v7-lab-story">These are study samples: rule formats I am practising as part of my blue-team practice. They are learning material and not production rules, and the notes say where each one would produce false positives.</p>
     <div className="v7-tabs" role="tablist" aria-label="Rules">
       {RULES.map(item => <button key={item.id} type="button" role="tab" id={`tab-${item.id}`} aria-selected={id === item.id} aria-controls="v7-rule-panel" tabIndex={id === item.id ? 0 : -1} className="v7-tab" onClick={() => setId(item.id)}
         onKeyDown={event => { const i = RULES.findIndex(r => r.id === item.id); if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); const next = RULES[(i + (event.key === 'ArrowRight' ? 1 : RULES.length - 1)) % RULES.length]; setId(next.id); document.getElementById(`tab-${next.id}`)?.focus(); } }}>{item.format}: {item.title}</button>)}
