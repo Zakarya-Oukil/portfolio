@@ -1,6 +1,6 @@
 /**
  * Bakes the hero artwork: the graded portrait cut-out and the robotic mask maps the shader lights.
- * Usage: node scripts/bake-mask.cjs <cutout.png>   (a transparent cut-out of design-assets/source/portrait-original.jpeg)
+ * Usage: node scripts/bake-mask.cjs design-assets/source/portrait-cutout.png
  * All coordinates are pixels of the 1080x720 source photo, so the mask stays registered on the face.
  */
 const sharp = require('sharp');
