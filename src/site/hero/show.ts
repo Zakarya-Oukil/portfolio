@@ -29,6 +29,8 @@ export function createShow() {
     pose, get state() { return state; },
     /** Without movement, for people who asked for less of it: everything simply is where it ends. */
     still(value: boolean) { calm = value; },
+    /** Already on, with no ceremony: for the first picture, which takes over from the still one. */
+    put() { go('worn'); pose.apart = 0; },
     wear() { if (state === 'bare' || state === 'opening') go(calm ? 'worn' : 'closing'); },
     bare() { if (state === 'worn' || state === 'closing') go(calm ? 'bare' : 'opening'); },
     /** Straight to nothing on, for a change of mask. */

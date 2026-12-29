@@ -88,7 +88,7 @@ export async function createEngine(figure: OffscreenCanvas | HTMLCanvasElement, 
 
   let worn: Worn | null = null, mask: Mask | null = null, theme: Theme | null = null, air: ReturnType<typeof createAir> | null = null;
   const aim = new THREE.Vector2(), look = new THREE.Vector2(), target = new THREE.Vector2();
-  let stroke: { x: number; y: number } | null = null, warm = false, lastInput = -1e9, unmasked = false, visible = true, raf = 0, start = 0, last = 0, dead = false, dolly = .4, whirl = 0, scrolled = 0, hints = 0, wornSince = 0, signWas = 1, shown = false, told = false, order = 0;
+  let stroke: { x: number; y: number } | null = null, warm = false, lastInput = -1e9, unmasked = false, visible = true, raf = 0, start = 0, last = 0, dead = false, dolly = 0, whirl = 0, scrolled = 0, hints = 0, wornSince = 0, signWas = 1, shown = false, told = false, order = 0;
 
   const brush = (ax: number, ay: number, bx: number, by: number, strength: number) => {
     if (show.state !== 'worn') return;
@@ -276,12 +276,13 @@ export async function createEngine(figure: OffscreenCanvas | HTMLCanvasElement, 
     // The two copies of the wall take turns, except when a flash would give the seam between them away.
     const jump = Math.abs(pose.sign - signWas) > .04 || pose.flash > .02; signWas = pose.sign;
     draw(slow || half || jump || !shown ? 3 : 1 + (turn++ & 1));
-    if (!shown) { shown = true; news.ready(); }
+    // Only with the mask on (or on its way off): until then the still picture stays up.
+    if (!shown && worn) { shown = true; news.ready(); }
   };
   const wake = () => { if (!raf && !dead && visible) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   for (const canvas of [figure, wall]) canvas.addEventListener('webglcontextlost', () => { if (!dead) news.lost(); });
 
-  let swift: Worn | null = null;
+  let swift: Worn | null = null, quickly: Promise<unknown> = Promise.resolve();
   const stage = {
     setTheme(next: Theme) {
       if (dead || renderer.getContext().isContextLost()) return;
@@ -292,24 +293,24 @@ export async function createEngine(figure: OffscreenCanvas | HTMLCanvasElement, 
       u.uWordTop.value.setHex(c.rim).multiplyScalar(c.sign); u.uWordLow.value.setHSL(hsl.h, hsl.s, hsl.l * .5).multiplyScalar(c.sign * .55); u.uLamp.value.set(24, 205);
       tint(shared.uKey, c.key, .66); tint(shared.uBack, c.rim, .74); tint(shared.uEdge, c.edge); tint(shared.uMarkTint, c.rim, .5);
       const tone = person.uniforms.uTone.value.setHex(c.rim), l = .2126 * tone.r + .7152 * tone.g + .0722 * tone.b; tone.multiplyScalar(.55 / Math.max(.12, l));
-      painted = false; air?.dispose(); air = createAir(c.air, c, { uTime: u.uTime, uBox: u.uBox, uLamp: u.uLamp, uLights: u.uLights });
+      painted = false; const old = air; void inTheAir.then(() => old?.dispose()); air = createAir(c.air, c, { uTime: u.uTime, uBox: u.uBox, uLamp: u.uLamp, uLights: u.uLights });
       inTheAir = Promise.all([renderer, painter].map(r => Promise.all([air!.behind, air!.before].map(scene => r.compileAsync(scene, wide).catch(() => {})))));
       dirty = true; wake();
     },
     async setMask(next: Mask) {
       if (dead || renderer.getContext().isContextLost()) return;
       const made = finisher.make(next), current = worn; worn = null; show.drop();
-      if (current) { set.remove(current.group); current.dispose(); }
+      if (current) { set.remove(current.group); void quickly.then(() => current.dispose()); }
       made.group.visible = true; set.add(made.group); shared.uBurn.value = next.burn ? 1 : 0; mask = next;
       made.setOpen(true);
       await Promise.all([everything, inTheAir, renderer.compileAsync(made.group, camera).catch(() => {})]);
       if (dead || mask !== next) { set.remove(made.group); made.dispose(); return; }
       if (!painted && theme) { painted = true; room.paint(theme.scene, shared.uAround.value); }
       finisher.study(made, still); worn = made; hints = 0; made.setOpen(true); shared.uApart.value = 0; rehearse();
-      if (!unmasked) show.wear();
+      if (!unmasked) { if (shown) show.wear(); else show.put(); }
       wake();
       // The quicker shaders for a closed mask can come a moment later.
-      void crate(renderer, made.quick).then(() => { swift = made; });
+      quickly = crate(renderer, made.quick).then(() => { swift = made; });
     },
     unmasked(value: boolean) { if (unmasked === value) return; unmasked = value; if (worn) { if (value) show.bare(); else show.wear(); } hints = 9; wake(); },
     layout(next: Layout) { at = next; dirty = true; wake(); },

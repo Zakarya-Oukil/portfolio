@@ -3,6 +3,9 @@ import type { MaskOption, Theme } from '../themes/types';
 import { Stage, createStage } from '../hero/stage';
 import { LAYERS, LAYER_NAMES, VIEW, layerUrl } from '../hero/layers';
 
+/** A picture of each mask as it sits on the face: on screen with the page, long before the 3D is ready. */
+const STILLS = import.meta.glob('../hero/art/still-*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+
 const percent = (v: number, of: number) => `${(v / of * 100).toFixed(3)}%`;
 /** The photo as plain images: on screen at once, and pixel for pixel where the 3D portrait takes over. */
 const Photo = () => <>{LAYER_NAMES.map((name, i) => {
@@ -35,7 +38,7 @@ export function MaskHero({ theme, mask, unmasked, area }: { theme: Theme; mask: 
 
   return <>
     <div className="rl-stage" ref={mount} />
-    <div className="rl-art" ref={box}><div className="rl-photo"><Photo /></div></div>
+    <div className="rl-art" ref={box}><div className="rl-photo"><Photo />{!unmasked && <img src={STILLS[`../hero/art/still-${mask.id}.webp`]} alt="" draggable={false} {...{ fetchpriority: 'high' }} style={{ left: 0, top: 0, width: '100%', height: '100%' }} />}</div></div>
     <div className="rl-reticle" ref={reticle} aria-hidden="true"><i /><span>decrypting identity</span></div>
   </>;
 }
