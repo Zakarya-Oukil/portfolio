@@ -3,14 +3,15 @@
  * To add one: copy a theme folder, give it a new id and list it in THEMES. The admin picks it up.
  * This file stays free of three.js so the admin can read it cheaply: masks load on demand.
  */
+import blueline from './blueline/theme';
+import emberline from './emberline/theme';
 import redline from './redline/theme';
-import silkline from './silkline/theme';
 import type { Theme } from './types';
 
-export const THEMES: Theme[] = [redline, silkline];
+export const THEMES: Theme[] = [redline, blueline, emberline];
 
 export interface Appearance { theme: string; masks: Record<string, string> }
-export const DEFAULT_APPEARANCE: Appearance = { theme: silkline.id, masks: Object.fromEntries(THEMES.map(t => [t.id, t.masks[0].id])) };
+export const DEFAULT_APPEARANCE: Appearance = { theme: redline.id, masks: Object.fromEntries(THEMES.map(t => [t.id, t.masks[0].id])) };
 
 /** The theme and mask to show. Unknown ids fall back, so an old saved choice never breaks the page. */
 export function resolve(appearance: Appearance, override: { theme?: string | null; mask?: string | null } = {}) {

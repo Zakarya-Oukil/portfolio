@@ -1,157 +1,70 @@
 /**
- * The 3D hero: the portrait given depth, a real 3D mask on top, a head that follows the pointer,
- * and the dissolve that opens the mask wherever the pointer sweeps.
+ * The 3D hero: the portrait given depth and lit on a film set, a real 3D mask on top, a head that
+ * follows the pointer, and the dissolve that opens the mask wherever the pointer sweeps.
+ * The canvas fills the whole hero; the figure keeps to the box of the element it is measured by.
  */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CX, Mask, PIVOT } from './kit';
+import { createAir } from './air';
+import { createFilm } from './film';
+import { createFinisher, createShared } from './finish';
+import { CX, Mask, PIVOT, VIEW } from './kit';
+import { createPerson } from './person';
+import { createShards } from './shards';
+import { buildLamps, buildRoom } from './studio';
+import { createSurfaces } from './surfaces';
 import type { Theme } from '../themes/types';
 
-export const VIEW = { x: 228, y: 40, w: 600, h: 680 };
-const FRAME = { x: 228, y: 96, w: 600, h: 624 };
 const GRID = { w: 100, h: 114 };
 const MAX_YAW = .3, MAX_PITCH = .13;
+const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const picture = async (url: string, srgb = false) => { const t = await new THREE.TextureLoader().loadAsync(url); t.anisotropy = srgb ? 4 : 1; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 
-const PERSON_VERT = `
-uniform sampler2D uDepth; uniform vec2 uLook;
-varying vec2 vUv;
-vec3 turned(vec3 p, vec2 look){
-  float cy = cos(look.x), sy = sin(look.x), cp = cos(look.y), sp = sin(look.y);
-  p = vec3(p.x*cy + p.z*sy, p.y, -p.x*sy + p.z*cy);
-  return vec3(p.x, p.y*cp - p.z*sp, p.y*sp + p.z*cp);
-}
-void main(){
-  vUv = uv;
-  vec4 d = texture2D(uDepth, uv);
-  vec3 p = position + vec3(0., 0., d.r*140.);
-  vec3 head = turned(p, uLook), body = turned(p, uLook*vec2(.22, 0.));
-  gl_Position = projectionMatrix * viewMatrix * vec4(mix(body, head, d.g), 1.);
-}`;
-const PERSON_FRAG = `
-uniform sampler2D uPhoto, uDepth; uniform vec3 uRim, uCloth, uThread; uniform float uSuit, uTime;
-varying vec2 vUv;
-float hexEdge(vec2 p){ vec2 r = vec2(1., 1.732), h = r*.5, a = mod(p, r)-h, b = mod(p-h, r)-h, g = dot(a,a) < dot(b,b) ? a : b, q = abs(g);
-  return max(q.x, q.x*.5+q.y*.866)*2.; }
-void main(){
-  vec2 t = vec2(vUv.x, 1.-vUv.y);
-  vec4 c = texture2D(uPhoto, vUv);
-  if (c.a < .02) discard;
-  float l = texture2D(uPhoto, vUv - vec2(.014, -.004)).a, r = texture2D(uPhoto, vUv + vec2(.014, -.004)).a;
-  vec3 col = c.rgb * vec3(1.02, .95, .95);
-  col *= mix(vec3(1.), 1. + (uRim - .42)*.3, smoothstep(.55, 0., t.x));
-  float cloth = uSuit * smoothstep(.25, .75, texture2D(uDepth, vUv).b);
-  if (cloth > 0.) {
-    vec2 src = t*vec2(600.,624.) + vec2(228.,96.);
-    float shade = dot(c.rgb, vec3(.33))*5. + .35;
-    // Threads run out from the breastbone, crossed by rings.
-    vec2 k = src - vec2(549., 590.);
-    float ang = atan(k.x, k.y), rad = length(k);
-    float spokes = smoothstep(.458, .49, abs(fract(ang/6.2832*18.) - .5));
-    float rings = smoothstep(17., 18.4, abs(mod(rad + 9.*abs(sin(ang*9.)), 38.) - 19.));
-    float cells = smoothstep(.84, .97, hexEdge(src/9.));
-    vec3 suit = uCloth*shade + uCloth*cells*.7;
-    float thread = max(spokes, rings) * smoothstep(22., 40., rad);
-    float node = 1. - smoothstep(.0, 1.5, hexEdge((src - vec2(549.,590.))/34.) - 1.);
-    node *= step(rad, 24.);
-    float wave = .65 + .35*sin(rad*.05 - uTime*2.2);
-    suit = mix(suit, uThread*wave, thread*.55);
-    suit = mix(suit, uThread, node*(.5 + .5*step(.72, hexEdge((src - vec2(549.,590.))/34.))));
-    col = mix(col, suit, cloth);
-  }
-  col += uRim * clamp(c.a - l, 0., 1.) * .5;
-  col += uRim * clamp(c.a - r, 0., 1.) * .35;
-  float alpha = c.a * smoothstep(1., .78, t.y);
-  gl_FragColor = vec4(col*alpha, alpha);
-}`;
-
-/** Teaches a mask material to break into hexagons where the pointer has been. */
-function dissolvable(material: THREE.Material, uniforms: Record<string, { value: unknown }>) {
-  material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `uniform sampler2D uHeat; uniform vec2 uSize; uniform vec3 uEdge; uniform float uIntro;
-float dHash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-float dNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(dHash(i), dHash(i+vec2(1,0)), f.x), mix(dHash(i+vec2(0,1)), dHash(i+1.), f.x), f.y); }
-void main() {
-  vec2 screen = vec2(gl_FragCoord.x/uSize.x, 1. - gl_FragCoord.y/uSize.y);
-  vec2 src = screen*vec2(600., 680.), p = src/8.5, r = vec2(1., 1.732), h = r*.5;
-  vec2 a = mod(p, r)-h, b = mod(p-h, r)-h, g = dot(a,a) < dot(b,b) ? a : b, q = abs(g);
-  float edgeDist = max(q.x, q.x*.5+q.y*.866)*2.;
-  float heat = texture2D(uHeat, screen).r * 2.;
-  float thr = .22 + .5*mix(dNoise(src*.035 + 7.), dHash(floor((p-g)*7.)), .4);
-  float gone = heat - thr;
-  float near = smoothstep(-.2, 0., gone) * step(.02, heat);
-  if (gone > 0. || (near > .001 && edgeDist > 1. - near*.96)) discard;
-  if ((1. - uIntro) > dHash(floor((p-g)*3.))) discard;
-  float rimLight = exp(-abs(gone)*15.) * step(.02, heat);`)
-      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-  gl_FragColor.rgb += uEdge*rimLight*1.1 + vec3(1., .85, .8)*pow(rimLight, 4.)*.55;`);
-  };
-  material.needsUpdate = true;
-}
-
-const texture = (url: string) => new THREE.TextureLoader().loadAsync(url);
-
-export async function createStage(mount: HTMLElement, host: HTMLElement, reticle: HTMLElement | null) {
+/** `mount` holds the canvas, `box` is where the figure stands, `host` is the whole hero. `onLost` is called if the graphics card drops the page. */
+export async function createStage(mount: HTMLElement, box: HTMLElement, host: HTMLElement, reticle: HTMLElement | null, onLost: () => void) {
   // Each stage owns its canvas, so two renderers never share one WebGL context when React remounts.
   const canvas = document.createElement('canvas');
   canvas.setAttribute('role', 'img');
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
-  renderer.setClearColor(0x000000, 0);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.autoClear = false;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.BasicShadowMap;      // softened in finish.ts, for a fraction of the cost
+  renderer.shadowMap.autoUpdate = false;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const [photo, depth] = await Promise.all([texture('/hero/portrait.webp'), texture('/hero/depth.webp')]);
-  photo.anisotropy = 8;
+  const [photo, relief, depth] = await Promise.all([picture('/hero/portrait.webp', true), picture('/hero/relief.webp'), picture('/hero/depth.webp')]);
+  const surfaces = createSurfaces();
+  const shared = createShared(surfaces), film = createFilm(renderer, surfaces.grime), finisher = createFinisher(renderer, film, shared);
+  const person = createPerson(photo, relief, depth, shared), shards = createShards(shared, finisher.heights);
 
-  // Orthographic, so that at rest every pixel of the photo lands exactly where it was taken.
-  const camera = new THREE.OrthographicCamera(VIEW.x - PIVOT.x, VIEW.x + VIEW.w - PIVOT.x, PIVOT.y - VIEW.y, PIVOT.y - VIEW.y - VIEW.h, -2000, 2000);
-  camera.position.z = 1000;
+  // Orthographic, like a very long lens: at rest every pixel of the photo lands exactly where it was taken.
+  const view = { x: VIEW.x - PIVOT.x, y: PIVOT.y - VIEW.y - VIEW.h, w: VIEW.w, h: VIEW.h };
+  const camera = new THREE.OrthographicCamera(view.x, view.x + view.w, view.y + view.h, view.y, -2000, 2000);
+  const wide = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000);
+  camera.position.z = wide.position.z = 1000;
 
-  const uniforms = { uDepth: { value: depth }, uPhoto: { value: photo }, uLook: { value: new THREE.Vector2() }, uRim: { value: new THREE.Color() }, uCloth: { value: new THREE.Color() }, uThread: { value: new THREE.Color() }, uSuit: { value: 0 }, uTime: { value: 0 } };
-  const person = new THREE.Mesh(
-    new THREE.PlaneGeometry(FRAME.w, FRAME.h, 200, 208),
-    new THREE.ShaderMaterial({ uniforms, vertexShader: PERSON_VERT, fragmentShader: PERSON_FRAG, transparent: true, premultipliedAlpha: true })
-  );
-  person.geometry.translate(FRAME.x + FRAME.w / 2 - PIVOT.x, PIVOT.y - (FRAME.y + FRAME.h / 2), 0);
-  person.frustumCulled = false;
-  const personScene = new THREE.Scene();
-  personScene.add(person);
+  const set = new THREE.Scene(), lamps = buildLamps(), head = new THREE.Group();
+  set.add(lamps.key, lamps.back, person.mesh, head, shards.mesh);
 
-  const maskScene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  maskScene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
-  maskScene.environmentIntensity = .42;
-  const key = new THREE.DirectionalLight(0xfff0ec, 1.7); key.position.set(-.3, .6, 1);
-  const rimLeft = new THREE.DirectionalLight(0xff2030, 3.2); rimLeft.position.set(-1, .1, .25);
-  const rimRight = new THREE.DirectionalLight(0xaab4ff, 1.1); rimRight.position.set(1, .3, .2);
-  maskScene.add(key, rimLeft, rimRight);
-  const head = new THREE.Group();
-  head.rotation.order = 'XYZ';
-  maskScene.add(head);
-
-  const heat = new Float32Array(GRID.w * GRID.h);
-  const bytes = new Uint8Array(GRID.w * GRID.h);
-  const heatTexture = new THREE.DataTexture(bytes, GRID.w, GRID.h, THREE.RedFormat, THREE.UnsignedByteType);
+  const heat = new Float32Array(GRID.w * GRID.h), trail = new Float32Array(GRID.w * GRID.h), bytes = new Uint8Array(GRID.w * GRID.h * 2);
+  const heatTexture = new THREE.DataTexture(bytes, GRID.w, GRID.h, THREE.RGFormat, THREE.UnsignedByteType);      // red opens the mask; green follows behind, and carries the pieces
   heatTexture.magFilter = heatTexture.minFilter = THREE.LinearFilter;
   heatTexture.unpackAlignment = 1;
-  const dissolve = { uHeat: { value: heatTexture }, uSize: { value: new THREE.Vector2(1, 1) }, uEdge: { value: new THREE.Color() }, uIntro: { value: 0 } };
+  shared.uHeat.value = heatTexture;
 
-  let mask: Mask | null = null;
+  let mask: Mask | null = null, theme: Theme | null = null, room: THREE.WebGLRenderTarget | null = null, air: ReturnType<typeof createAir> | null = null, turn = 0;
   const release = (object: THREE.Object3D) => object.traverse(child => {
-    const item = child as THREE.Mesh;
-    item.geometry?.dispose();
-    (Array.isArray(item.material) ? item.material : item.material ? [item.material] : []).forEach(m => { (m as THREE.MeshStandardMaterial).map?.dispose(); m.dispose(); });
+    const item = child as THREE.Mesh, m = item.material as THREE.MeshPhysicalMaterial | undefined;
+    item.geometry?.dispose(); m?.map?.dispose(); m?.emissiveMap?.dispose(); m?.dispose();
+    if ((item as THREE.InstancedMesh).isInstancedMesh) (item as THREE.InstancedMesh).dispose();
   });
 
-  const pointer = { x: .5, y: .3 }, look = new THREE.Vector2(), target = new THREE.Vector2();
+  const look = new THREE.Vector2(), target = new THREE.Vector2(), shadowLook = new THREE.Vector2(9, 9);
   let stroke: { x: number; y: number } | null = null;
-  let lastInput = -1e9, unmasked = false, visible = true, raf = 0, start = 0, last = 0, born = 0, dead = false;
+  let lastInput = -1e9, unmasked = false, show = 0, visible = true, raf = 0, start = 0, last = 0, born = 0, dead = false;
 
   const brush = (ax: number, ay: number, bx: number, by: number, strength: number) => {
-    const radius = 12.5;
-    const steps = Math.max(1, Math.ceil(Math.hypot((bx - ax) * GRID.w, (by - ay) * GRID.h) / 3));
+    const radius = 12.5, steps = Math.max(1, Math.ceil(Math.hypot((bx - ax) * GRID.w, (by - ay) * GRID.h) / 3));
     for (let s = 0; s <= steps; s++) {
       const cx = (ax + (bx - ax) * s / steps) * GRID.w, cy = (ay + (by - ay) * s / steps) * GRID.h;
       for (let y = Math.max(0, Math.floor(cy - radius)); y < Math.min(GRID.h, cy + radius); y++)
@@ -165,14 +78,13 @@ export async function createStage(mount: HTMLElement, host: HTMLElement, reticle
   };
 
   const move = (event: PointerEvent) => {
-    const box = canvas.getBoundingClientRect();
-    const p = { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
+    const at = box.getBoundingClientRect(), p = { x: (event.clientX - at.left) / at.width, y: (event.clientY - at.top) / at.height };
     lastInput = performance.now();
     // Look towards the pointer from wherever the eyes are on screen; far away still turns a little.
-    const eyeX = box.left + box.width * (CX - VIEW.x) / VIEW.w, eyeY = box.top + box.height * (265 - VIEW.y) / VIEW.h;
+    const eyeX = at.left + at.width * (CX - VIEW.x) / VIEW.w, eyeY = at.top + at.height * (265 - VIEW.y) / VIEW.h;
     target.set(Math.tanh((event.clientX - eyeX) / (window.innerWidth * .34)) * MAX_YAW, Math.tanh((event.clientY - eyeY) / (window.innerHeight * .55)) * MAX_PITCH);
     const onArt = p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1;
-    if (onArt) { pointer.x = p.x; pointer.y = p.y; if (stroke) brush(stroke.x, stroke.y, p.x, p.y, 1); stroke = p; } else stroke = null;
+    if (onArt) { if (stroke) brush(stroke.x, stroke.y, p.x, p.y, 1); stroke = p; } else stroke = null;
     if (reticle && event.pointerType === 'mouse') {
       const area = host.getBoundingClientRect();
       reticle.style.transform = `translate(${event.clientX - area.left}px, ${event.clientY - area.top}px)`;
@@ -186,80 +98,168 @@ export async function createStage(mount: HTMLElement, host: HTMLElement, reticle
   window.addEventListener('pointercancel', lift);
   document.addEventListener('pointerleave', lift);
 
-  let size = { w: 0, h: 0 };
+  // The sign: the page's own big word, drawn slightly out of focus so that the figure stands clear of it.
+  const sheet = document.createElement('canvas'), sign = new THREE.CanvasTexture(sheet);
+  sign.generateMipmaps = false; sign.minFilter = THREE.LinearFilter;
+  film.u.uWord.value = sign;
+  const paintSign = () => {
+    const word = host.querySelector<HTMLElement>('.rl-word');
+    if (!word?.textContent) return;
+    const area = host.getBoundingClientRect(), css = getComputedStyle(word), px = parseFloat(css.fontSize), line = parseFloat(css.lineHeight) || px, top = word.offsetTop, k = Math.min(1, 1600 / area.width), pad = px * .12;
+    sheet.width = Math.max(2, Math.round(area.width * k)); sheet.height = Math.max(2, Math.round((line + pad * 2) * k));
+    const g = sheet.getContext('2d')!;
+    g.fillStyle = '#000'; g.fillRect(0, 0, sheet.width, sheet.height);
+    g.scale(k, k); g.font = `${css.fontWeight} ${px}px ${css.fontFamily}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff';
+    if ('letterSpacing' in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = css.letterSpacing;
+    const m = g.measureText(word.textContent);
+    g.filter = `blur(${(px * .006).toFixed(2)}px)`;
+    g.fillText(word.textContent, area.width / 2, pad + (line - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent);
+    sign.dispose(); sign.needsUpdate = true;
+    film.u.uWordBox.value.set(0, 1 - (top + line + pad) / area.height, 1, (line + pad * 2) / area.height);
+  };
+
+  // Sharpness follows what the graphics card can keep up with: first of the figure, which costs most, then of everything.
+  const LADDER = [[1, 1], [.87, 1], [.76, 1], [.68, .9]];
+  let size = { w: 0, h: 0, q: -1 }, quality = 0, before = 0, settled = false, gaps: number[] = [], upp = 1;
+  const wordRest = new THREE.Vector4();
+  const fit = () => {
+    const area = { w: mount.clientWidth, h: mount.clientHeight };
+    if (!area.w || !area.h) return false;
+    if (area.w === size.w && area.h === size.h && quality === size.q) return true;
+    const moved = area.w !== size.w || area.h !== size.h;
+    size = { ...area, q: quality };
+    const [fine, whole] = LADDER[quality];
+    const ratio = Math.min(2, window.devicePixelRatio || 1) * whole, cap = Math.min(1, Math.sqrt(2.3e6 / (area.w * area.h * ratio * ratio))), k = ratio * cap;
+    const full = { w: Math.round(area.w * k), h: Math.round(area.h * k) }, figure = { w: Math.round(box.offsetWidth * k * fine), h: Math.round(box.offsetHeight * k * fine) };
+    renderer.setSize(full.w, full.h, false);
+    film.resize(full, figure);
+    shared.uSize.value.set(film.art.width, film.art.height);
+    if (moved) { paintSign(); settled = false; before = 0; gaps = []; }
+    wordRest.copy(film.u.uWordBox.value);
+    // Where the figure's box sits in the hero, and what the whole hero covers in the figure's world.
+    const b = box.getBoundingClientRect(), a = mount.getBoundingClientRect();
+    upp = view.w / b.width;
+    const left = view.x - (b.left - a.left) * upp, top = view.y + view.h + (b.top - a.top) * upp;
+    Object.assign(wide, { left, right: left + area.w * upp, top, bottom: top - area.h * upp }); wide.updateProjectionMatrix();
+    film.u.uBox.value.set(left, top - area.h * upp, area.w * upp, area.h * upp);
+    film.u.uFrame.value.set((b.left - a.left) / a.width, 1 - (b.bottom - a.top) / a.height, b.width / a.width, b.height / a.height);
+    if (air) air.pixel.value = k / upp;
+    return true;
+  };
+
   const frame = (now: number) => {
     raf = 0;
     if (dead) return;
     if (!start) start = last = now;
-    const dt = Math.min(.05, (now - last) / 1000), t = (now - start) / 1000;
+    const gap = now - last, dt = Math.min(.05, gap / 1000), t = (now - start) / 1000;
     last = now;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
-    // Tracked here rather than read from the canvas: a remounted stage inherits an already sized canvas.
-    if (w !== size.w || h !== size.h) { size = { w, h }; renderer.setSize(w, h, false); }
-    dissolve.uSize.value.set(canvas.width, canvas.height);
+    if (!fit() || !theme) { raf = requestAnimationFrame(frame); return; }
+    // Give up sharpness only if it buys speed: if a step down changes nothing, something else is slow, so step back and leave it.
+    if (!settled && t > 4.5 && gap > 3 && gap < 250 && gaps.push(gap) === 56) {
+      const pace = gaps.slice(8).sort((a, b) => a - b)[24]; gaps = [];
+      if (before && pace > before * .93) { quality--; settled = true; } else if (pace > 20.5 && quality < LADDER.length - 1) { before = pace; quality++; } else settled = true;
+    }
 
     const idle = (now - lastInput) / 1000;
-    if (idle > 4) target.set(reduce ? 0 : Math.sin(t * .5) * .09, reduce ? 0 : Math.sin(t * .37) * .025);
-    const phase = (t - 1.8) % 7.5;
-    if (!reduce && !unmasked && idle > 4 && t > 1.8 && phase < 1.5) {
+    if (idle > 4) target.set(reduce ? 0 : Math.sin(t * .5) * .1, reduce ? 0 : Math.sin(t * .37) * .025);
+    const phase = (t - 9) % 10;
+    if (!reduce && !unmasked && idle > 4 && born && t - born > 7 && phase >= 0 && phase < 1.5) {
       const spot = (q: number) => ({ x: .36 + q * .36, y: .32 + Math.sin(q * Math.PI * 1.3) * .12 });
       const a = spot(Math.max(0, phase - dt) / 1.5), b = spot(phase / 1.5);
       brush(a.x, a.y, b.x, b.y, .9);
     }
-    const ease = 1 - Math.exp(-dt * 5.5);
-    look.lerp(reduce ? target.clone().multiplyScalar(.5) : target, ease);
-    uniforms.uLook.value.set(look.x, look.y);
-    uniforms.uTime.value = reduce ? 0 : t;
+    look.lerp(reduce ? target.clone().multiplyScalar(.5) : target, 1 - Math.exp(-dt * 5.5));
+    const breath = reduce ? 0 : Math.sin(t * 1.35) * 1.1;
+    head.position.y = breath;
     head.rotation.set(look.y, look.x, 0);
-    if (mask && !born) born = t;
-    dissolve.uIntro.value = reduce ? 1 : born ? Math.min(1, (t - born) / .7) : 0;
+    head.updateMatrixWorld(true);
+    shared.uToRest.value.copy(head.matrixWorld).invert();
 
-    for (let y = 0; y < GRID.h; y++) for (let x = 0; x < GRID.w; x++) {
-      const k = y * GRID.w + x, fade = dt * .8;
+    // Opening shot: in the dark the mask builds itself from the brow down, its own lamps strike, then the light behind and the sign come on.
+    if (mask && !born) {
+      born = t;
+      if (!reduce && !unmasked) for (let k = 0; k < heat.length; k++) heat[k] = trail[k] = .8 + 1.05 * Math.floor(k / GRID.w) / GRID.h + Math.random() * .12;
+    }
+    const on = reduce ? 9 : born ? t - born : 0, s = on - 1.15, strike = s < 0 ? 0 : s < .08 ? .8 : s < .2 ? .12 : s < .26 ? 1.1 : s < .4 ? .3 : 1;
+    const up = reduce ? 1 : Math.max(smooth(1.35, 3, on), mask ? 0 : smooth(3, 6, t) * .4), hum = reduce ? 1 : 1 + Math.sin(t * 1.9) * .025 + Math.sin(t * 4.7) * .015;
+    shared.uIntro.value = mask ? 1 : 0;
+    shared.uPower.value = strike; shared.uFire.value = 4.4 + (reduce ? 0 : Math.sin(t * 1.7) * Math.sin(t * .9 + 1) * 1.3 + Math.sin(t * 7.3) * .3);
+    shared.uTime.value = film.u.uTime.value = reduce ? 4 : t;
+    film.u.uLights.value = (.12 + .88 * up) * hum; film.u.uSign.value = (s < .45 ? .03 : s < .52 ? .7 : s < .66 ? .1 : .25 + .75 * smooth(.66, 1.8, s)) * hum;
+    film.u.uFade.value = reduce ? 1 : smooth(0, .35, t);
+    lamps.key.intensity = 2 * (.1 + .9 * up); lamps.back.intensity = 2.2 * up * hum;
+    set.environmentIntensity = .06 + .94 * up;
+    // Reflections travel further than the head does, the way they slide over a curved visor.
+    set.environmentRotation.set(-look.y * .8, turn - look.x * 1.5 + (reduce ? 0 : Math.sin(t * .23) * .12), 0);
+    show += ((unmasked ? 1 : 0) - show) * (1 - Math.exp(-dt * 2.5));
+    const p = person.uniforms;
+    p.uLook.value.copy(look); p.uBreath.value = breath; p.uTuck.value = mask?.tuck ? shared.uIntro.value : 0; p.uWorn.value = mask ? shared.uIntro.value : 0; p.uLights.value = .1 + .9 * up; p.uShow.value = show;
+    film.u.uWordBox.value.copy(wordRest); film.u.uWordBox.value.x += look.x * .012; film.u.uWordBox.value.y -= look.y * .012;
+
+    const fade = dt * .8, chase = 1 - Math.exp(-dt * 5), settle = 1 - Math.exp(-dt * 3.4);
+    for (let y = 0, k = 0; y < GRID.h; y++) for (let x = 0; x < GRID.w; x++, k++) {
       if (unmasked) heat[k] = Math.max(heat[k] - fade, Math.min(1.5, heat[k] + (reduce ? 2 : Math.max(0, 1 - y / GRID.h * .9) * dt * 2.6)));
       else heat[k] = Math.max(0, heat[k] - fade);
-      bytes[k] = Math.min(255, heat[k] * 127.5);
+      trail[k] += (heat[k] - trail[k]) * (heat[k] > trail[k] ? chase : settle);
+      bytes[k * 2] = Math.min(255, heat[k] * 127.5); bytes[k * 2 + 1] = Math.min(255, trail[k] * 127.5);
     }
     heatTexture.needsUpdate = true;
+    shards.mesh.visible = !!mask && !reduce; shards.uniforms.uHead.value.copy(head.matrixWorld); shards.uniforms.uLights.value = .15 + .85 * up;
     if (!reduce) mask?.update?.(t);
+    if (mask && shadowLook.distanceToSquared(look) > 4e-6) { shadowLook.copy(look); renderer.shadowMap.needsUpdate = true; }
 
+    renderer.setRenderTarget(film.art);
+    renderer.setClearColor(0x000000, 0);
     renderer.clear();
-    renderer.render(personScene, camera);
-    renderer.clearDepth();               // the mask always sits in front of the face
-    renderer.render(maskScene, camera);
-    canvas.dataset.ready = 'true';
+    renderer.render(set, camera);
+    if (air) film.develop(wide, view, air.behind, air.before);
+    if (!canvas.dataset.ready) { canvas.dataset.ready = 'true'; host.dataset.lit = 'true'; }
     if (visible) raf = requestAnimationFrame(frame);
   };
   const wake = () => { if (!raf && !dead && visible) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; wake(); });
   observer.observe(canvas);
   mount.appendChild(canvas);
-  wake();
+  canvas.addEventListener('webglcontextlost', () => { if (!dead) onLost(); });
+  document.fonts?.ready.then(() => { if (!dead) { size.w = 0; wake(); } });
 
   return {
     label(text: string) { canvas.setAttribute('aria-label', text); },
-    setTheme(theme: Theme) {
-      uniforms.uRim.value.setHex(theme.scene.rim, THREE.LinearSRGBColorSpace);
-      uniforms.uSuit.value = theme.scene.suit ? 1 : 0;
-      if (theme.scene.suit) { uniforms.uCloth.value.setHex(theme.scene.suit.cloth, THREE.LinearSRGBColorSpace); uniforms.uThread.value.setHex(theme.scene.suit.thread, THREE.LinearSRGBColorSpace); }
-      rimLeft.color.setHex(theme.scene.rim);
-      dissolve.uEdge.value.setHex(theme.scene.edge, THREE.LinearSRGBColorSpace);
+    setTheme(next: Theme) {
+      if (dead || renderer.getContext().isContextLost()) return;
+      const c = next.scene, u = film.u, tint = (v: { value: THREE.Color }, hex: number, power = 1) => v.value.setHex(hex).multiplyScalar(power);
+      theme = next;
+      tint(u.uHaze, c.haze, .2); tint(u.uRim, c.rim, .32); tint(u.uDeep, c.deep, 1.2); tint(u.uStreakTint, c.rim, .13); tint(u.uShadow, c.deep, .4);
+      const hsl = { h: 0, s: 0, l: 0 }; new THREE.Color(c.rim).getHSL(hsl);
+      u.uWordTop.value.setHex(c.rim).multiplyScalar(c.sign); u.uWordLow.value.setHSL(hsl.h, hsl.s, hsl.l * .5).multiplyScalar(c.sign * .55);
+      u.uLamp.value.set(24, 205);
+      const p = person.uniforms;
+      tint(p.uKey, c.key, .95); tint(p.uBack, c.rim, 5.5); tint(p.uKick, c.cool, .12); tint(p.uFill, c.haze, .06); p.uFill.value.add(new THREE.Color(c.key).multiplyScalar(.03));
+      lamps.key.color.setHex(c.key); lamps.back.color.setHex(c.rim);
+      tint(shards.uniforms.uKey as { value: THREE.Color }, c.key, 2); tint(shards.uniforms.uBack as { value: THREE.Color }, c.rim, 2.2);
+      tint(shared.uEdge, c.edge); tint(shared.uMarkTint, c.rim, .5); room?.dispose(); room = buildRoom(renderer, c); set.environment = room.texture;
+      air?.dispose(); air = createAir(c.air, c, { uTime: u.uTime, uBox: u.uBox, uLamp: u.uLamp, uLights: u.uLights });
+      size.w = 0; wake();
     },
-    setMask(next: Mask) {
-      if (mask) { head.remove(mask.group); release(mask.group); }
-      mask = next; born = 0;
-      next.group.traverse(child => { const m = (child as THREE.Mesh).material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => dissolvable(x, dissolve)); });
+    async setMask(next: Mask) {
+      if (dead || renderer.getContext().isContextLost()) return;
+      next.group.position.z += next.seat ?? -20; finisher.prepare(next);
+      if (mask) { head.remove(mask.group); release(mask.group); mask = null; }
       head.add(next.group);
+      shared.uIntro.value = 0; shared.uBurn.value = next.burn ? 1 : 0;
+      renderer.setRenderTarget(film.art);
+      await renderer.compileAsync(set, camera).catch(() => {}); if (dead || next.group.parent !== head) return;
+      person.mesh.visible = shards.mesh.visible = false; finisher.study(set, head, camera); person.mesh.visible = true;
+      mask = next; born = 0; shadowLook.set(9, 9);
       wake();
     },
     setUnmasked(value: boolean) { unmasked = value; wake(); },
     dispose() {
-      dead = true; cancelAnimationFrame(raf); observer.disconnect();
+      dead = true; cancelAnimationFrame(raf); observer.disconnect(); delete host.dataset.lit;
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', move);
       window.removeEventListener('pointerup', lift); window.removeEventListener('pointercancel', lift); document.removeEventListener('pointerleave', lift);
-      if (mask) release(mask.group);
-      release(person); photo.dispose(); depth.dispose(); heatTexture.dispose(); maskScene.environment?.dispose(); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
+      release(head); person.dispose(); shards.dispose(); finisher.dispose(); film.dispose(); air?.dispose(); room?.dispose(); surfaces.dispose(); lamps.key.shadow.dispose();
+      [photo, relief, depth, heatTexture, sign].forEach(x => x.dispose()); renderer.dispose(); renderer.forceContextLoss(); canvas.remove();
     }
   };
 }

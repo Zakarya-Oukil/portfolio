@@ -9,7 +9,7 @@ const KEY = 'zak.appearance';
 const read = (value: any): Appearance | null => (value && typeof value.theme === 'string' ? { theme: value.theme, masks: { ...DEFAULT_APPEARANCE.masks, ...value.masks } } : null);
 const cached = () => { try { return read(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { return null; } };
 
-/** The look the owner chose in the admin. `?theme=silkline&mask=orbweb` previews any other. */
+/** The look the owner chose in the admin. `?theme=redline&mask=halo` previews any other. */
 export function useAppearance() {
   const [appearance, setAppearance] = useState<Appearance>(() => cached() || DEFAULT_APPEARANCE);
   useEffect(() => {
@@ -23,5 +23,6 @@ export function useAppearance() {
     return () => { alive = false; };
   }, []);
   const query = new URLSearchParams(window.location.search);
-  return resolve(appearance, { theme: query.get('theme'), mask: query.get('mask') });
+  // VITE_THEME and VITE_MASK pin a local server to one look, so several can run side by side.
+  return resolve(appearance, { theme: query.get('theme') || import.meta.env.VITE_THEME, mask: query.get('mask') || import.meta.env.VITE_MASK });
 }

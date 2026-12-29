@@ -43,11 +43,15 @@
 @keyframes rl-spin { to { rotate: 360deg; } }
 .rl-word { position: absolute; z-index: -1; top: 72px; left: 0; right: 0; text-align: center; font: 400 min(27vw, 62svh)/1 var(--tall); white-space: nowrap; color: transparent; background: linear-gradient(var(--word-a) 8%, var(--word-b) 55%, transparent 92%); -webkit-background-clip: text; background-clip: text; animation: rl-rise 1.1s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes rl-rise { from { translate: 0 60px; opacity: 0; } }
-.rl-art { position: absolute; z-index: 1; bottom: 0; left: 52%; translate: -50% 0; height: min(100% - 46px, 106vw); max-width: none; aspect-ratio: 600 / 680; }
-.rl-art canvas, .rl-art img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: pan-y; }
-.rl-art img { object-fit: contain; }
-.rl-art canvas { opacity: 0; transition: opacity .7s; }
-.rl-art canvas[data-ready] { opacity: 1; }
+/* The film: one canvas across the hero. Once it runs it draws the sign and the backdrop itself. */
+.rl-stage { position: absolute; inset: 0; z-index: 0; touch-action: pan-y; }
+.rl-stage canvas { display: block; width: 100%; height: 100%; opacity: 0; }
+.rl-stage canvas[data-ready] { opacity: 1; }
+.rl-hero[data-lit] :is(.rl-word, .rl-grid) { visibility: hidden; }
+.rl-art { position: absolute; z-index: 1; pointer-events: none; bottom: 0; left: 52%; translate: -50% 0; height: min(100% - 46px, 106vw); max-width: none; aspect-ratio: 600 / 680; }
+.rl-art img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* Without 3D the plain photo stands in: graded darker, and fading out where the crop ends. */
+.rl-art img { object-fit: contain; object-position: bottom; filter: brightness(.78) contrast(1.14) saturate(1.08); -webkit-mask-image: linear-gradient(#000 74%, transparent 98%); mask-image: linear-gradient(#000 74%, transparent 98%); }
 .rl-id { position: absolute; z-index: 2; left: var(--pad); bottom: clamp(24px, 6svh, 70px); width: min(360px, 30vw); pointer-events: none; }
 .rl-id a { pointer-events: auto; }
 .rl-hello { font: 400 2rem/1 'Mr Dafoe', cursive; rotate: -4deg; }
