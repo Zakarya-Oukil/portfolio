@@ -1,6 +1,6 @@
 /** Relay: a gloss black dome with LED-matrix eyes behind the glass, two vented fins, a steel jaw and trailing cables. */
 import * as THREE from 'three';
-import { Mask, P, Slice, CX, at, disc, folded, glass, group, hub, inside, lacquer, light, metal, mirror, pair, plate, ring, rubber as hoseRubber, satin, screws, shell, strip, surface, sym } from '../../hero/kit';
+import { Mask, P, Slice, CX, at, disc, folded, glass, group, hub, inside, lacquer, light, metal, mirror, pair, pit as hollow, plate, ring, rubber as hoseRubber, satin, screws, shell, strip, surface, sym } from '../../hero/kit';
 
 /** Ribbed hose. */
 function hose(path: THREE.Curve<THREE.Vector3>, radius: number, material: THREE.Material): THREE.Mesh {
@@ -22,7 +22,7 @@ const DOME: Slice[] = [
 export default function build(): Mask {
   const s = surface(DOME, 2.06);
   const gloss = lacquer(0x030405, { wear: .3, smudge: .45 }), matte = satin(0x14171d), steel = metal(0xa9b0bb, .28), gun = metal(0x666d79, .36), rubber = hoseRubber();
-  const pit = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), lit = light(0x1684ff, 5), dark = glass(0x010101);
+  const pit = hollow(), lit = light(0x1684ff, 5, { kind: 'breathe', speed: 2.2, depth: .14 }), led = light(0x2f8cff, 4.4, { kind: 'leds', eye: true }), dark = glass(0x010101);
   const g = group(shell(s, gloss));
   const add = (o: P[], material: THREE.Material, lift: number, bevel = 5, thick = 8) => g.add(plate(s, o, material, lift, thick, bevel));
 
@@ -60,7 +60,7 @@ export default function build(): Mask {
     }
   });
 
-  // LED eyes: every dot is its own lamp, so the pattern can blink and shimmer.
+  // LED eyes: every dot is its own lamp, so that the pattern can sweep and blink.
   const eye: P[] = [[575, 279], [600, 264], [630, 248], [658, 234], [658, 254], [642, 274], [616, 287], [588, 289]];
   const dots: P[] = [];
   for (let row = 0; row < 20; row++) for (let col = 0; col < 24; col++) {
@@ -68,12 +68,8 @@ export default function build(): Mask {
     if (inside(p, eye)) dots.push(p);
   }
   pair(eye).forEach(o => add(o, glass(0x010204), 1.6, 1.5, 3));
-  const all = [...dots, ...dots.map(([x, y]) => [2 * CX - x, y] as P)];
-  const leds = new THREE.InstancedMesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), all.length);
-  const place = new THREE.Object3D(), tint = new THREE.Color();
-  all.forEach(([x, y], i) => { place.position.copy(at(x, y, s.z(x, y) + 2.6)); place.updateMatrix(); leds.setMatrixAt(i, place.matrix); leds.setColorAt(i, tint.setRGB(.2, 1.4, 4)); });
-  leds.frustumCulled = false;
-  g.add(leds);
+  const bead = new THREE.SphereGeometry(1.6, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+  [...dots, ...mirror(dots)].forEach(([x, y]) => { const dot = new THREE.Mesh(bead.clone(), led); dot.position.copy(at(x, y, s.z(x, y) + 2.6)); g.add(dot); });
 
   [-1, 1].forEach(side => {
     // Rear blades, side hub and its light ring.
@@ -111,17 +107,6 @@ export default function build(): Mask {
       c.save(); c.translate(652, 362); c.rotate(1.38); c.fillText('LINK 05', -9, 0); c.restore();
       c.save(); c.translate(446, 362); c.rotate(-1.38); c.fillText('KEEP DRY', -9, 0); c.restore();
       c.fillStyle = '#0f0'; c.fillRect(CX - 10, 449, 20, 1.3);
-    },
-    update: t => {
-      // A bright band sweeps across the dots, and the eyes blink shut from the edges now and then.
-      const beat = t % 5.2, lid = beat < .28 ? Math.sin(beat / .28 * Math.PI) : 0;
-      all.forEach(([x, y], i) => {
-        const wave = Math.pow(.5 + .5 * Math.sin(Math.abs(x - CX) * .055 - t * 2.6), 6);
-        const open = Math.abs(y - 262) / 32 < 1 - lid ? 1 : .06;
-        leds.setColorAt(i, tint.setRGB(.05 + wave * .5, .36 + wave * .5, 1).multiplyScalar((2.4 + wave * 4) * open));
-      });
-      leds.instanceColor!.needsUpdate = true;
-      lit.emissiveIntensity = 5 + Math.sin(t * 2.2) * .7;
     }
   };
 }

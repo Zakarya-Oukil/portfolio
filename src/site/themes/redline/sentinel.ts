@@ -4,7 +4,8 @@ import { Mask, P, CX, carbon, glass as visor, group, hub, lacquer, light, metal,
 
 export default function build(): Mask {
   const s = surface([[176, 60, 58], [188, 90, 98], [230, 101, 128], [265, 103, 136], [320, 100, 138], [370, 85, 132], [410, 62, 122], [430, 40, 108], [440, 22, 90]], 2.3);
-  const base = carbon(), armour = satin(0x1b1e24, { wear: 1 }), bright = metal(0x9298a3, .3), red = lacquer(0x7d060e, { wear: .9, bare: 0xb9bec6 }), glass = visor(0x050102), seal = rubber(), lit = light(0xff1a0c, 6), soft = light(0xff1a0c, 2.6);
+  const base = carbon(), armour = satin(0x1b1e24, { wear: 1 }), bright = metal(0x9298a3, .3), red = lacquer(0x7d060e, { wear: .9, bare: 0xb9bec6 }), glass = visor(0x050102), seal = rubber(), lit = light(0xff1a0c, 6, { kind: 'breathe', speed: 2.4, depth: .13 }), soft = light(0xff1a0c, 2.6);
+  const eye = light(0xff1a0c, 7, { eye: true }), under = light(0xff1a0c, 2.8, { eye: true });
   const g = group(shell(s, base));
   const add = (shapes: P[][], material: Material, lift: number, bevel = 6, thick = 8) => shapes.forEach(o => g.add(plate(s, o, material, lift, thick, bevel)));
 
@@ -18,8 +19,8 @@ export default function build(): Mask {
   // Eyes: one smoked visor in a machined frame, with a tube of light burning behind each side.
   add([sym([[549, 259], [564, 252], [598, 241], [650, 245], [655, 277], [628, 299], [580, 304], [560, 289], [549, 282]])], armour, 7, 5, 10);
   add([sym([[549, 265], [566, 259], [598, 248], [645, 251], [648, 273], [624, 291], [583, 295], [563, 280], [549, 275]])], glass, 9.4, 3, 5);
-  pair([[571, 271], [600, 265], [636, 259]]).forEach(p => g.add(strip(s, p, lit, 1.7, 10)));
-  pair([[584, 283], [612, 281], [628, 275]]).forEach(p => g.add(strip(s, p, soft, .9, 10)));
+  pair([[571, 271], [600, 265], [636, 259]]).forEach(p => g.add(strip(s, p, eye, 1.7, 10)));
+  pair([[584, 283], [612, 281], [628, 275]]).forEach(p => g.add(strip(s, p, under, .9, 10)));
 
   // Cheeks, nose and jaw.
   add(pair([[566, 304], [582, 308], [628, 303], [649, 287], [647, 336], [633, 374], [609, 358], [585, 322], [568, 315]]), armour, 7, 7, 10);
@@ -50,7 +51,6 @@ export default function build(): Mask {
       c.save(); c.translate(618, 402); c.rotate(-.86); c.fillText('BLUE / RED', -13, -3); c.fillText('ALGIERS', -13, 3); c.restore();
       for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(603 + i * 7, 231 + i * .9); c.lineTo(606.5 + i * 7, 231.4 + i * .9); c.lineTo(603.5 + i * 7, 237 + i * .9); c.lineTo(600 + i * 7, 236.6 + i * .9); c.fill(); }
       c.fillStyle = '#0f0'; c.fillRect(463, 229, 22, 1.8); c.fillRect(463, 232.6, 13, 1.2);
-    },
-    update: t => { lit.emissiveIntensity = 6 + Math.sin(t * 2.4) * .8; }
+    }
   };
 }

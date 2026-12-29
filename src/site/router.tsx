@@ -11,13 +11,29 @@ export function usePath(): string {
   return path;
 }
 
+/** A design may hold a page change for a moment, to close its curtain first. */
+let curtain: (() => Promise<void>) | null = null, waiting = false;
+export const setCurtain = (close: typeof curtain) => { curtain = close; };
+
 export function navigate(to: string) {
-  if (to === window.location.pathname + window.location.hash) return;
+  if (to === window.location.pathname + window.location.hash) {
+    // Asked for the section the address already names: go there again.
+    document.getElementById(to.split('#')[1] || '')?.scrollIntoView();
+    return;
+  }
+  if (new URL(to, window.location.href).pathname === window.location.pathname || !curtain) { go(to); return; }
+  if (waiting) return;
+  waiting = true;
+  curtain().finally(() => { waiting = false; go(to); });
+}
+
+function go(to: string) {
+  const [page, hash] = to.split('#'), moved = !!page && page !== window.location.pathname;
   window.history.pushState({}, '', to);
   window.dispatchEvent(new PopStateEvent('popstate'));
-  const hash = to.split('#')[1];
-  window.scrollTo({ top: 0, behavior: 'auto' });
-  if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView());
+  // A new page starts at its top at once; within a page the browser glides to the section.
+  if (moved || !hash) window.scrollTo({ top: 0, behavior: moved ? 'instant' : 'auto' });
+  if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView({ behavior: moved ? 'instant' : 'auto' }));
 }
 
 interface LinkProps extends React.AnchorHTMLAttributes<HTMLAnchorElement> { to: string }

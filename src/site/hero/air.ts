@@ -1,8 +1,21 @@
 /** What floats in the light: dust everywhere, and rain, ash or embers depending on the theme. All motion happens on the GPU. */
 import * as THREE from 'three';
+import { TONE } from './film';
 import { dice } from './surfaces';
 
 export type Air = 'ash' | 'rain' | 'embers';
+/** What drifts in front is drawn straight onto the finished picture, so it brings its own exposure, and fades out with the edges of the sharp canvas. */
+const OUT = `
+#ifdef SCREEN
+  ${TONE}
+  uniform vec4 uCrop;
+  float inside(){ if (uCrop.x < 1.) return 1.; vec2 u = gl_FragCoord.xy/uCrop.xy, e = min(u, 1. - u); return smoothstep(0., .04, e.x)*mix(smoothstep(0., .04, 1. - u.y), smoothstep(0., .04, e.y), uCrop.z); }
+#endif
+`, DONE = `
+  #ifdef SCREEN
+    gl_FragColor.rgb = encode(tone(gl_FragColor.rgb))*inside();
+  #endif
+}`;
 
 const SPECK_VERT = `
 attribute vec4 seed; uniform float uTime, uPixel, uRise, uSway, uDrift; uniform vec2 uSize; uniform vec4 uBox; uniform vec2 uLamp;
@@ -18,7 +31,7 @@ void main(){
   gl_Position = projectionMatrix*viewMatrix*vec4(at, 0., 1.);
   gl_PointSize = mix(uSize.x, uSize.y, seed.z*seed.z)*uPixel;
 }`;
-const SPECK_FRAG = `
+const SPECK_FRAG = `${OUT}
 uniform vec3 uColor, uHot; uniform float uSoft, uFlake, uTime, uLights;
 varying float vLight, vSeed, vTurn;
 void main(){
@@ -29,8 +42,7 @@ void main(){
   float disc = smoothstep(1., .86, r)*(.55 + .45*smoothstep(.55, .92, r)), spark = exp(-r*r*4.2);
   float flicker = .72 + .28*sin(uTime*(5. + vSeed*9.) + vSeed*90.);
   vec3 col = mix(uColor, uHot, step(.72, fract(vSeed*7.7)))*mix(spark, disc, uSoft)*vLight*flicker*uLights;
-  gl_FragColor = vec4(col, 1.);
-}`;
+  gl_FragColor = vec4(col, 1.);${DONE}`;
 const RAIN_VERT = `
 attribute vec4 seed; uniform float uTime, uSlant; uniform vec2 uLong, uWide; uniform vec4 uBox; uniform vec2 uLamp;
 varying vec2 vAt; varying float vLight;
@@ -43,13 +55,14 @@ void main(){
   vAt = position.xy + .5; vLight = (.1 + 1.5*exp(-length((at - uLamp)*vec2(1., .72))/300.))*(.4 + seed.w*.6);
   gl_Position = projectionMatrix*viewMatrix*vec4(p, 0., 1.);
 }`;
-const RAIN_FRAG = `
+const RAIN_FRAG = `${OUT}
 uniform vec3 uColor; uniform float uLights; varying vec2 vAt; varying float vLight;
-void main(){ float across = 1. - abs(vAt.x*2. - 1.), along = smoothstep(0., .25, vAt.y)*smoothstep(1., .55, vAt.y); gl_FragColor = vec4(uColor*across*along*vLight*uLights, 1.); }`;
+void main(){ float across = 1. - abs(vAt.x*2. - 1.), along = smoothstep(0., .25, vAt.y)*smoothstep(1., .55, vAt.y); gl_FragColor = vec4(uColor*across*along*vLight*uLights, 1.);${DONE}`;
 
 export function createAir(kind: Air, colors: { rim: number; key: number }, shared: { uTime: THREE.IUniform; uBox: THREE.IUniform; uLamp: THREE.IUniform; uLights: THREE.IUniform }) {
-  const behind = new THREE.Scene(), before = new THREE.Scene(), roll = dice(kind.length * 991), made: { dispose(): void }[] = [], pixel = { value: 1 };
-  const glow = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true, depthTest: false, depthWrite: false } as const;
+  const behind = new THREE.Scene(), before = new THREE.Scene(), roll = dice(kind.length * 991), made: { dispose(): void }[] = [], pixel = { value: 1 }, crop = { value: new THREE.Vector4() };
+  // Light is added; how see-through the canvas is stays as it was.
+  const glow = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true, depthTest: false, depthWrite: false } as const;
   const hue = (hex: number, power: number) => new THREE.Color(hex).multiplyScalar(power);
   const seeds = (count: number) => Float32Array.from({ length: count * 4 }, roll);
 
@@ -57,7 +70,7 @@ export function createAir(kind: Air, colors: { rim: number; key: number }, share
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     geometry.setAttribute('seed', new THREE.BufferAttribute(seeds(count), 4));
-    const material = new THREE.ShaderMaterial({ vertexShader: SPECK_VERT, fragmentShader: SPECK_FRAG, ...glow, uniforms: { ...shared, uPixel: pixel, uRise: { value: o.rise }, uSway: { value: o.sway }, uDrift: { value: o.drift }, uSize: { value: new THREE.Vector2(...o.size) }, uColor: { value: o.color }, uHot: { value: o.hot }, uSoft: { value: o.soft || 0 }, uFlake: { value: o.flake || 0 } } });
+    const material = new THREE.ShaderMaterial({ vertexShader: SPECK_VERT, fragmentShader: SPECK_FRAG, defines: scene === before ? { SCREEN: 1 } : {}, ...glow, uniforms: { ...shared, uCrop: crop, uPixel: pixel, uRise: { value: o.rise }, uSway: { value: o.sway }, uDrift: { value: o.drift }, uSize: { value: new THREE.Vector2(...o.size) }, uColor: { value: o.color }, uHot: { value: o.hot }, uSoft: { value: o.soft || 0 }, uFlake: { value: o.flake || 0 } } });
     const points = new THREE.Points(geometry, material); points.frustumCulled = false;
     scene.add(points); made.push(geometry, material);
   };
@@ -65,14 +78,14 @@ export function createAir(kind: Air, colors: { rim: number; key: number }, share
     const plane = new THREE.PlaneGeometry(1, 1), geometry = new THREE.InstancedBufferGeometry();
     geometry.index = plane.index; geometry.setAttribute('position', plane.getAttribute('position'));
     geometry.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds(count), 4)); geometry.instanceCount = count;
-    const material = new THREE.ShaderMaterial({ vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, ...glow, uniforms: { ...shared, uSlant: { value: -.09 }, uLong: { value: new THREE.Vector2(...long) }, uWide: { value: new THREE.Vector2(...wide) }, uColor: { value: color } } });
+    const material = new THREE.ShaderMaterial({ vertexShader: RAIN_VERT, fragmentShader: RAIN_FRAG, defines: scene === before ? { SCREEN: 1 } : {}, ...glow, uniforms: { ...shared, uCrop: crop, uSlant: { value: -.09 }, uLong: { value: new THREE.Vector2(...long) }, uWide: { value: new THREE.Vector2(...wide) }, uColor: { value: color } } });
     const drops = new THREE.Mesh(geometry, material); drops.frustumCulled = false;
     scene.add(drops); made.push(geometry, material);
   };
 
   // Dust hangs in every room.
   specks(behind, 90, { size: [1.6, 3.4], rise: .006, sway: .012, drift: .004, color: hue(colors.key, .35), hot: hue(colors.rim, .9) });
-  specks(before, 9, { size: [16, 52], rise: .012, sway: .02, drift: .008, color: hue(colors.rim, .05), hot: hue(colors.key, .035), soft: 1 });
+  specks(before, 3, { size: [16, 40], rise: .012, sway: .02, drift: .008, color: hue(colors.rim, .022), hot: hue(colors.rim, .03), soft: 1 });
   if (kind === 'embers') {
     specks(behind, 80, { size: [2, 4.4], rise: .07, sway: .03, drift: .012, color: hue(0xff5a10, 3.4), hot: hue(0xffa040, 6) });
     specks(before, 46, { size: [2.6, 6.5], rise: .1, sway: .045, drift: .018, color: hue(0xff5410, 4.2), hot: hue(0xffb050, 8) });
@@ -84,5 +97,9 @@ export function createAir(kind: Air, colors: { rim: number; key: number }, share
     specks(behind, 70, { size: [3, 6], rise: -.03, sway: .035, drift: .01, color: hue(0x9a8f8c, .4), hot: hue(colors.rim, 2.2), flake: 1 });
     specks(before, 34, { size: [4, 10], rise: -.045, sway: .05, drift: .014, color: hue(0xa89c98, .42), hot: hue(colors.rim, 3), flake: 1 });
   }
-  return { behind, before, pixel, dispose() { made.forEach(m => m.dispose()); } };
+  return {
+    behind, before,
+    /** Set for the canvas that is about to be drawn: how many of its pixels make one unit, and its size if its edges fade. */
+    pixel, crop, dispose() { made.forEach(m => m.dispose()); }
+  };
 }

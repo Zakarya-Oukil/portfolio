@@ -1,7 +1,7 @@
 import type { Air } from '../hero/air';
 import type { Mask } from '../hero/kit';
 
-export interface MaskOption { id: string; name: string; note: string; load: () => Promise<{ default: () => Mask }> }
+export interface MaskOption { id: string; name: string; note: string; load: () => Promise<{ default: () => Mask | Promise<Mask> }> }
 
 export interface Theme {
   id: string;

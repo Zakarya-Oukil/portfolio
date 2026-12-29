@@ -3,11 +3,10 @@
  * (x right, y DOWN, z towards the viewer), so a number here is a place on the face.
  */
 import * as THREE from 'three';
+import { CX, PIVOT } from './layers';
+import { canvas2d } from './offpage';
 
-export const CX = 549;                       // the face's centre line
-export const PIVOT = { x: CX, y: 405 };      // where the neck turns
-export const VIEW = { x: 228, y: 40, w: 600, h: 680 };     // the part of the photo's world the figure lives in
-export const FRAME = { x: 228, y: 96, w: 600, h: 624 };    // the part the photo itself fills
+export { CX, LAYERS, PIVOT, VIEW } from './layers';
 export type P = [number, number];
 /** One horizontal slice of a head shell: height, half width, how far the front stands out. */
 export type Slice = [y: number, halfWidth: number, depth: number];
@@ -51,8 +50,8 @@ export const folded = (spine: (y: number) => number, base: number, lean: number,
 });
 
 /** The continuous shell under the plates. */
-export function shell(s: Surface, material: THREE.Material): THREE.Mesh {
-  const rows = 120, cols = 96, top = s.slices[0][0], bottom = s.slices[s.slices.length - 1][0];
+export function shell(s: Surface, material: THREE.Material, rows = 104, cols = 84): THREE.Mesh {
+  const top = s.slices[0][0], bottom = s.slices[s.slices.length - 1][0];
   const position: number[] = [], uv: number[] = [], index: number[] = [];
   for (let j = 0; j <= rows; j++) {
     // Rows crowd towards the crown, where the outline curves fastest.
@@ -75,7 +74,7 @@ export function shell(s: Surface, material: THREE.Material): THREE.Mesh {
   return new THREE.Mesh(geometry, material);
 }
 
-const MAX_EDGE = 6;
+const MAX_EDGE = 11;
 const reach = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const middle = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const fromEdge = (p: P, a: P, b: P) => {
@@ -118,8 +117,8 @@ export function plate(s: Surface, outline: P[], material: THREE.Material, lift =
   const push = (p: P, z: number, n: THREE.Vector3) => { const v = at(p[0], p[1], z); position.push(v.x, v.y, v.z); normals.push(n.x, n.y, n.z); uv.push((p[0] - 380) / 340, 1 - (p[1] - 60) / 420); return position.length / 3 - 1; };
 
   // Top face: split by length alone, so neighbouring triangles always agree and no cracks open.
-  const ids = new Map<string, number>(), points: P[] = [];
-  const id = (p: P) => { const key = `${p[0].toFixed(2)},${p[1].toFixed(2)}`; let k = ids.get(key); if (k === undefined) { k = push(p, s.z(p[0], p[1]) + lift, slope(p)); points[k] = p; ids.set(key, k); } return k; };
+  const ids = new Map<number, number>(), points: P[] = [];
+  const id = (p: P) => { const key = Math.round(p[0] * 100) * 1e6 + Math.round(p[1] * 100); let k = ids.get(key); if (k === undefined) { k = push(p, s.z(p[0], p[1]) + lift, slope(p)); points[k] = p; ids.set(key, k); } return k; };
   const long = (a: P, b: P) => reach(a, b) > MAX_EDGE;
   const split = (a: P, b: P, c: P): void => {
     const [x, y, z] = [long(a, b), long(b, c), long(c, a)];
@@ -140,7 +139,7 @@ export function plate(s: Surface, outline: P[], material: THREE.Material, lift =
   }
 
   // Edge and wall: rows of points around the outline, from the rim of the top face outwards and down.
-  const ROWS = 4;
+  const ROWS = 3;
   o.forEach((a, i) => {
     const j = (i + 1) % o.length, b = o[j], l = reach(a, b) || 1, sign = away[i][0] * (b[1] - a[1]) - away[i][1] * (b[0] - a[0]) > 0 ? 1 : -1, out = new THREE.Vector3((b[1] - a[1]) / l * sign, (b[0] - a[0]) / l * sign, 0);
     const steps: number[] = [0], halve = (p: P, q: P, from: number, to: number) => { if (long(p, q)) { const m = middle(p, q), t = (from + to) / 2; halve(p, m, from, t); halve(m, q, t, to); } else steps.push(to); };
@@ -183,7 +182,7 @@ export function strip(s: Surface, pts: P[], material: THREE.Material, radius = 1
       prev = v;
     }
   }
-  return new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(16, path.curves.length), radius, 8, false), material);
+  return new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(12, Math.round(path.curves.length * .7)), radius, 6, false), material);
 }
 
 /** A swept blade or fin: a flat outline with bevelled thickness, standing at a given depth and angle. */
@@ -207,7 +206,7 @@ export function disc(x: number, y: number, z: number, radius: number, depth: num
 }
 
 export function ring(x: number, y: number, z: number, radius: number, tube: number, material: THREE.Material, segments = 72): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 16, segments), material);
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, tube > 3 ? 12 : 7, Math.min(segments, 56)), material);
   mesh.position.copy(at(x, y, z));
   return mesh;
 }
@@ -234,6 +233,7 @@ export function screws(s: Surface, spots: P[], material: THREE.Material, dark: T
 /** An ear hub: a bolted housing, a slim ring of light and, behind it, a turbine of fine swept blades. */
 export function hub(x: number, y: number, z: number, r: number, m: { body: THREE.Material; rim: THREE.Material; dark: THREE.Material; lamp: THREE.Material }, blades = 22): THREE.Group {
   const g = new THREE.Group(), add = (part: THREE.Object3D) => { g.add(part); return part; };
+  g.userData.hub = at(x, y, z);
   // Housing: eight flats outside, turned steps inside.
   add(turned(x, y, z, [[r * .8, -15], [r, -11], [r, -1], [r * .93, 2.6], [r * .8, 2.6], [r * .78, 1]], m.body, 8));
   for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * Math.PI * 2 + Math.PI / 8; add(turned(x + r * .85 * Math.cos(a), y - r * .85 * Math.sin(a), z + 2.4, [[1.7, 0], [1.7, 1], [1.2, 1.5], [.7, 1.5], [.7, .5], [0, .5]], m.rim, 14)); }
@@ -244,7 +244,7 @@ export function hub(x: number, y: number, z: number, r: number, m: { body: THREE
     const a = i / blades * Math.PI * 2, shape = new THREE.Shape();
     shape.moveTo(r * .2, -r * .03); shape.quadraticCurveTo(r * .4, r * .02, r * .57, r * .16); shape.lineTo(r * .55, r * .22); shape.quadraticCurveTo(r * .38, r * .08, r * .2, r * .03); shape.closePath();
     const vane = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 1.6, bevelEnabled: false, curveSegments: 5 }), m.body);
-    vane.position.copy(at(x, y, z - 4)); vane.rotation.z = a; add(vane);
+    vane.position.copy(at(x, y, z - 4)); vane.rotation.z = a; vane.userData.spins = true; add(vane);
   }
   add(turned(x, y, z, [[r * .27, -6], [r * .27, .2], [r * .22, 1.8], [r * .06, 2.6], [0, 2.6]], m.rim, 40));
   return g;
@@ -260,33 +260,39 @@ export function dome(x: number, y: number, z: number, rx: number, ry: number, bu
   return mesh;
 }
 
-/** How a surface has been treated, from 0 to 1. `bare` shows where paint has worn off; `picture`: the skin is a photo that carries its own light. */
-export interface Look { wear?: number; bare?: number; smudge?: number; scratch?: number; weave?: number; brush?: number; dirt?: number; dust?: number; peel?: number; picture?: boolean }
-export const paint = (color: number, options: THREE.MeshPhysicalMaterialParameters = {}, look: Look = {}) => {
-  const material = new THREE.MeshPhysicalMaterial({ color, metalness: 0, roughness: .4, side: THREE.DoubleSide, ...options });
-  material.userData.look = look;
-  return material;
-};
+/** How a surface has been treated, from 0 to 1. `bare` shows where paint has worn off. */
+export interface Look { wear?: number; bare?: number; smudge?: number; scratch?: number; weave?: number; brush?: number; dirt?: number; dust?: number; peel?: number }
+/** What a surface is made of. `coat` is a layer of clear lacquer, `polish` how rough that layer is; `picture` is a photo that carries its own light. */
+export interface Stuff { metal?: number; rough?: number; coat?: number; polish?: number; shine?: number; picture?: THREE.Texture }
+/** How a lamp behaves: it breathes, a spark runs along it, or it is one dot of an LED eye. `eye` lamps come on last. */
+export interface Beat { kind?: 'breathe' | 'comet' | 'leds'; speed?: number; depth?: number; eye?: boolean }
+
+/** A label on a part, read once by forge.ts. three.js never draws with it. */
+export class Skin extends THREE.Material {
+  readonly tint: THREE.Color;
+  readonly glow = new THREE.Color(0x000000);
+  beat: Beat = {};
+  constructor(color: number, readonly stuff: Stuff = {}, readonly look: Look = {}) { super(); this.tint = new THREE.Color(color); }
+}
+export const paint = (color: number, stuff: Stuff = {}, look: Look = {}) => new Skin(color, stuff, look);
 /** Sprayed and polished: deep gloss with fingerprints, and metal showing at the corners. */
-export const lacquer = (color = 0x040506, look: Look = {}) => paint(color, { roughness: .5, specularIntensity: .3, clearcoat: 1, clearcoatRoughness: 0 }, { wear: .5, smudge: .4, scratch: .6, peel: .16, dirt: .6, ...look });
+export const lacquer = (color = 0x040506, look: Look = {}) => paint(color, { rough: .5, shine: .3, coat: 1, polish: 0 }, { wear: .5, smudge: .4, scratch: .6, peel: .16, dirt: .6, ...look });
 /** Satin armour paint: takes light softly, chips along its edges. */
-export const satin = (color = 0x101216, look: Look = {}) => paint(color, { metalness: .25, roughness: .46 }, { wear: .85, smudge: .5, scratch: .8, peel: .9, dirt: .9, ...look });
+export const satin = (color = 0x101216, look: Look = {}) => paint(color, { metal: .25, rough: .46 }, { wear: .85, smudge: .5, scratch: .8, peel: .9, dirt: .9, ...look });
 /** Woven carbon under resin. */
-export const carbon = (look: Look = {}) => paint(0x0c0d10, { metalness: .55, roughness: .42, clearcoat: 1, clearcoatRoughness: .01 }, { wear: .02, weave: 1, smudge: .35, scratch: .35, dirt: .5, ...look });
-export const metal = (color = 0x9aa1ab, roughness = .3, look: Look = {}) => paint(color, { metalness: 1, roughness }, { wear: .5, bare: 0xd4d9e0, smudge: .6, scratch: 1, brush: .7, dirt: 1, ...look });
-export const rubber = (look: Look = {}) => paint(0x0b0b0c, { roughness: .82 }, { smudge: .3, peel: 1.6, dirt: 1, dust: 0x2a2623, ...look });
+export const carbon = (look: Look = {}) => paint(0x0c0d10, { metal: .55, rough: .42, coat: 1, polish: .01 }, { wear: .02, weave: 1, smudge: .35, scratch: .35, dirt: .5, ...look });
+export const metal = (color = 0x9aa1ab, rough = .3, look: Look = {}) => paint(color, { metal: 1, rough }, { wear: .5, bare: 0xd4d9e0, smudge: .6, scratch: 1, brush: .7, dirt: 1, ...look });
+export const rubber = (look: Look = {}) => paint(0x0b0b0c, { rough: .82 }, { smudge: .3, peel: 1.6, dirt: 1, dust: 0x2a2623, ...look });
 /** Dark glass: mirror-smooth, with nothing worn off. */
-export const glass = (color = 0x020203, look: Look = {}) => paint(color, { roughness: .04, clearcoat: 1, clearcoatRoughness: 0, ior: 1.7 }, { smudge: .3, scratch: .25, peel: .12, dirt: .3, ...look });
+export const glass = (color = 0x020203, look: Look = {}) => paint(color, { rough: .04, shine: 1.7, coat: 1, polish: 0 }, { smudge: .3, scratch: .25, peel: .12, dirt: .3, ...look });
+/** The inside of a vent: nothing comes back out. */
+export const pit = () => paint(0x000000, { rough: 1, shine: 0 });
 /** A lamp. 1 is white paper; these run far hotter, so the film blooms around them. */
-export const light = (color: number, intensity = 5) =>
-  new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, roughness: .5, side: THREE.DoubleSide });
-/** Parts that are moved by a mask's `update`, and so must stay separate. */
-export const live = <T extends THREE.Object3D>(part: T): T => { part.userData.live = true; return part; };
+export const light = (color: number, intensity = 5, beat: Beat = {}) => { const s = paint(0x000000, { rough: .5 }); s.glow.setHex(color).multiplyScalar(intensity); s.beat = beat; return s; };
 
 /** Draws a texture in photo coordinates, matching the shell and plate UVs. */
 export function artwork(draw: (g: CanvasRenderingContext2D) => void, background: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas'); c.width = 1020; c.height = 1260;
-  const g = c.getContext('2d')!;
+  const g = canvas2d(1020, 1260), c = g.canvas;
   g.fillStyle = background; g.fillRect(0, 0, c.width, c.height);
   g.setTransform(3, 0, 0, 3, -380 * 3, -60 * 3);
   draw(g);
@@ -296,10 +302,12 @@ export function artwork(draw: (g: CanvasRenderingContext2D) => void, background:
   return texture;
 }
 
-/** `tuck` hides the ears while the mask is closed over them, for masks slimmer than the head. `burn` opens it like burning paper instead of hexagons. */
 /**
+ * `seat` moves the mask towards (-) or away from the face. `tuck` hides the ears while it is closed over them,
+ * for masks slimmer than the head. `burn` opens it like burning paper under the pointer instead of hexagons, and
+ * `shatter` makes it come off in splinters along its cracks instead of folding back into the ears.
  * `marks` paints over the finished mask in photo coordinates, in three inks: red is worn white stencil,
- * green the theme's colour, blue an engraved line. `seat` moves the mask towards (-) or away from the face.
+ * green the theme's colour, blue an engraved line.
  */
-export interface Mask { group: THREE.Group; seat?: number; tuck?: boolean; burn?: boolean; marks?: (g: CanvasRenderingContext2D) => void; update?: (time: number) => void }
+export interface Mask { group: THREE.Group; seat?: number; tuck?: boolean; burn?: boolean; shatter?: boolean; marks?: (g: CanvasRenderingContext2D) => void }
 export const group = (...parts: THREE.Object3D[]) => { const g = new THREE.Group(); g.add(...parts); return g; };

@@ -1,11 +1,13 @@
 /** Halo: a full lacquered helmet with one hexagonal eye of light, a keel and folded horns, and side rigs. */
 import * as THREE from 'three';
-import { Mask, P, CX, at, blade, disc, dome, folded, glass, group, hub, inset, lacquer, light, live, metal, mirror, pair, plate, ring, rubber, satin, screws, shell, strip, surface, sym } from '../../hero/kit';
+import { Mask, P, CX, at, blade, disc, dome, folded, glass, group, hub, inset, lacquer, light, metal, mirror, pair, plate, ring, rubber, satin, screws, shell, strip, surface, sym } from '../../hero/kit';
 
 export default function build(): Mask {
   const s = surface([[112, 18, 20], [128, 70, 72], [160, 100, 104], [215, 115, 132], [280, 117, 142], [345, 104, 140], [400, 76, 128], [432, 52, 114], [452, 30, 92]], 2.25);
   const gloss = lacquer(0x040406), matte = satin(0x16181d), gun = metal(0x7d838f, .32), accent = lacquer(0x8a0610, { wear: .8 }), lens = glass(0x100102), dark = glass(0x010101), seal = rubber();
-  const lit = light(0xff1c0c, 5.5), core = light(0xff6a50, 6), white = light(0xfff2ee, 14);
+  const lit = light(0xff1c0c, 5.5, { kind: 'breathe', speed: 3, depth: .16 });
+  // The eye: lamps that take turns, and one white point racing round inside them.
+  const core = light(0xff6a50, 8, { kind: 'comet', speed: .33, depth: 1.3, eye: true }), scan = light(0xfff2ee, 13, { kind: 'comet', speed: .33, depth: 1.5, eye: true });
   const g = group(shell(s, gloss));
   const add = (o: P[], material: THREE.Material, lift: number, bevel = 6, thick = 8) => g.add(plate(s, o, material, lift, thick, bevel));
 
@@ -32,13 +34,9 @@ export default function build(): Mask {
   };
   const hexRing = (r: number, tube: number, z: number, material: THREE.Material) => { const mesh = ring(CX, cy, z, r, tube, material, 6); mesh.rotation.z = Math.PI / 2; return mesh; };
   g.add(hexRing(72, 9, front + 1, matte), hexRing(66, 4.2, front + 8, gun), hexRing(60, 2.6, front + 10, seal), dome(CX, cy, front + 2, 57, 57, 20, lens, 6), hexRing(33, 1.1, front + 20, gun), hexRing(15, .9, front + 24, gun));
-  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(2.3, 14, 10), core, 36), spot = new THREE.Object3D();
-  const setLamp = (i: number, size: number) => { const [x, y] = hexPoint(i / 36, 50); spot.position.copy(at(x, y, front + 16)); spot.scale.setScalar(size); spot.updateMatrix(); lamps.setMatrixAt(i, spot.matrix); };
-  for (let i = 0; i < 36; i++) setLamp(i, 1);
-  lamps.frustumCulled = false;
-  g.add(lamps);
-  const scan = live(disc(CX, cy, front + 24, 3.4, 3, white, 6));
-  g.add(scan, disc(CX, 166, s.z(CX, 166) + 6, 11, 8, gun, 4), disc(CX, 166, s.z(CX, 166) + 10, 5, 5, lit, 4));
+  for (let i = 0; i < 36; i++) { const [x, y] = hexPoint(i / 36, 50), lamp = new THREE.Mesh(new THREE.SphereGeometry(2.3, 10, 7), core); lamp.position.copy(at(x, y, front + 16)); lamp.userData.phase = i / 36; g.add(lamp); }
+  g.add(hexRing(33, .9, front + 22, scan));
+  g.add(disc(CX, 166, s.z(CX, 166) + 6, 11, 8, gun, 4), disc(CX, 166, s.z(CX, 166) + 10, 5, 5, lit, 4));
 
   // Horns and wings: folded steel in layers, each with its own spine.
   add(sym([[549, 66], [561, 96], [565, 140], [549, 154]]), matte, 16, 7, 16);
@@ -75,14 +73,6 @@ export default function build(): Mask {
       c.font = '600 4.2px "JetBrains Mono Variable", monospace';
       c.save(); c.translate(604, 404); c.rotate(-.72); c.fillText('ONE EYE', -10, -2); c.fillText('OPEN', -10, 3.4); c.restore();
       for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(618 + i * 5.6, 217 + i * 5); c.lineTo(621 + i * 5.6, 219.6 + i * 5); c.lineTo(616 + i * 5.6, 224 + i * 5); c.lineTo(613 + i * 5.6, 221.4 + i * 5); c.fill(); }
-    },
-    update: t => {
-      // One bright point runs round the ring, like a scan.
-      const u = t * .33 % 1, [x, y] = hexPoint(u, 33);
-      scan.position.copy(at(x, y, front + 23));
-      for (let i = 0; i < 36; i++) { const d = ((i / 36 - u) % 1 + 1) % 1; setLamp(i, 1 + Math.max(0, 1 - d / .18) * .55); }
-      lamps.instanceMatrix.needsUpdate = true;
-      lit.emissiveIntensity = 5.5 + Math.sin(t * 3) * .9;
     }
   };
 }

@@ -1,6 +1,6 @@
 /** Tracer: a half-face respirator that leaves the eyes free, with gill vents, six-sided filters and data running along its circuit traces. */
 import * as THREE from 'three';
-import { Mask, P, CX, at, carbon, disc, glass, light, live, metal, mirror, pair, plate, ring, rubber as sealRubber, satin, screws, strip, surface, sym, turned } from '../../hero/kit';
+import { Mask, P, CX, at, carbon, disc, glass, light, metal, mirror, pair, pit as hollow, plate, ring, rubber as sealRubber, satin, screws, strip, surface, sym, turned } from '../../hero/kit';
 
 /** Circuit traces for the right half; each ends in a solder pad. */
 const ICE: P[][] = [
@@ -16,8 +16,10 @@ const MINT: P[][] = [
 export default function build(): Mask {
   const s = surface([[266, 96, 132], [296, 111, 147], [330, 111, 154], [364, 103, 154], [396, 87, 144], [424, 64, 128], [446, 44, 108]], 2.1);
   const gloss = carbon({ smudge: .5 }), matte = satin(0x0e1014), steel = metal(0xaab1bc, .28), rubber = sealRubber();
-  const pit = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
-  const ice = light(0x128cff, 4.2), mint = light(0x14e08a, 3), dark = glass(0x010101);
+  const pit = hollow(), dark = glass(0x010101);
+  // The gills and filters brighten slowly, like breathing; along the traces runs a bead of data.
+  const ice = light(0x128cff, 4.2, { kind: 'breathe', speed: 1.5, depth: .3 }), mint = light(0x14e08a, 3, { kind: 'breathe', speed: 1.5, depth: .28 });
+  const iceRun = light(0x2f9cff, 11, { kind: 'comet', speed: .42, depth: 1 }), mintRun = light(0x24ec98, 8, { kind: 'comet', speed: .34, depth: 1 });
   const g = new THREE.Group();
   const add = (o: P[], material: THREE.Material, lift: number, bevel = 4, thick = 8) => g.add(plate(s, o, material, lift, thick, bevel));
 
@@ -57,29 +59,15 @@ export default function build(): Mask {
     });
   });
 
-  const spark = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 11, 14) });
-  // Traces with their pads, and a bead of data running along each.
-  const runs: { path: P[]; length: number; bead: THREE.Mesh; offset: number }[] = [];
-  const lay = (paths: P[][], material: THREE.Material) => paths.forEach((right, n) => pair(right).forEach((o, k) => {
+  // Traces, each ending in a solder pad.
+  const lay = (paths: P[][], run: THREE.Material, pad: THREE.Material) => paths.forEach(right => pair(right).forEach((o, k) => {
     const way = k ? [...o].reverse() : o, end = way[way.length - 1];
-    g.add(strip(s, way, material, .75, 7.2), ring(end[0], end[1], s.z(end[0], end[1]) + 7.6, 2.4, .8, steel, 20), disc(end[0], end[1], s.z(end[0], end[1]) + 7.4, 1.7, 1.6, material, 16));
-    const bead = live(new THREE.Mesh(new THREE.SphereGeometry(1.35, 12, 8), spark));
-    g.add(bead);
-    runs.push({ path: way, length: way.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - way[i][0], p[1] - way[i][1]), 0), bead, offset: n * .31 + k * .13 });
+    g.add(strip(s, way, run, .85, 7.2), ring(end[0], end[1], s.z(end[0], end[1]) + 7.6, 2.4, .8, steel, 20), disc(end[0], end[1], s.z(end[0], end[1]) + 7.4, 1.7, 1.6, pad, 16));
   }));
-  lay(ICE, ice); lay(MINT, mint);
+  lay(ICE, iceRun, ice); lay(MINT, mintRun, mint);
   g.add(strip(s, [...mirror([[579, 309], [614, 316], [650, 306]]), [549, 286], [579, 309], [614, 316], [650, 306]], ice, .8, 7.6));
   g.add(...screws(s, [...pair([[560, 312], [568, 414], [646, 330], [634, 402], [600, 430]]).flat()], steel, dark, 2.1, 9));
 
-  const settle = (t: number) => runs.forEach(({ path, length, bead, offset }) => {
-    let left = ((t * .38 + offset) % 1) * length;
-    for (let i = 1; i < path.length; i++) {
-      const [a, b] = [path[i - 1], path[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (left <= d || i === path.length - 1) { const u = Math.min(1, left / d), x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; bead.position.copy(at(x, y, s.z(x, y) + 9)); return; }
-      left -= d;
-    }
-  });
-  settle(0);
   // Modelled roomy, then fitted: from the bridge of the nose to the chin, no wider than the cheekbones.
   g.scale.setScalar(.85); g.position.y = 13;
 
@@ -95,12 +83,6 @@ export default function build(): Mask {
       c.save(); c.translate(470, 400); c.rotate(.75); c.fillText('TR-04', -10, 0); c.restore();
       c.font = '600 4.2px "JetBrains Mono Variable", monospace';
       c.save(); c.translate(612, 414); c.rotate(-.62); c.fillText('FILTER 1337', -13, 0); c.restore();
-    },
-    update: t => {
-      settle(t);
-      // The gills and filters brighten slowly, like breathing.
-      ice.emissiveIntensity = 4.2 + Math.sin(t * 1.5) * 1.2;
-      mint.emissiveIntensity = 3 + Math.sin(t * 1.5 + 1) * .8;
     }
   };
 }

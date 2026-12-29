@@ -5,7 +5,6 @@
  */
 import * as THREE from 'three';
 import { PIVOT, VIEW } from './kit';
-import { TOWARDS } from './studio';
 import { dice } from './surfaces';
 import { NOISE, Shared } from './finish';
 
@@ -39,9 +38,9 @@ void main(){
   vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal), h = normalize(uKeyAt + vec3(0., 0., 1.));
   // Dark lacquer that flashes as it turns; its cut edge is hot at first and cools on the way.
   float key = max(dot(n, uKeyAt), 0.), shine = pow(max(dot(n, h), 0.), 36.);
-  vec3 col = (uKey*(.012 + .03*key + shine*1.5) + uBack*(.02*max(dot(n, uBackAt), 0.) + .12*pow(1. - abs(n.z), 3.)))*uLights;
+  vec3 col = (uKey*(.010 + .03*key + shine*.9) + uBack*(.02*max(dot(n, uBackAt), 0.) + .12*pow(1. - abs(n.z), 3.)))*uLights;
   float cool = 1. - smoothstep(.0, .75, vGo), rim = pow(clamp(vEdge, 0., 1.), 11.);
-  col += uEdge*cool*(rim*2.6 + .02) + vec3(1., .8, .65)*rim*pow(cool, 5.)*.7;
+  col += uEdge*cool*cool*(rim*1.5 + .012) + vec3(1., .7, .5)*rim*pow(cool, 8.)*.22;
   if (uBurn > .5) col = mix(vec3(.004), uEdge*(2.4 + 3.*vSeed), pow(cool, 1.6)*(.3 + .7*rim)) + col*.2;
   gl_FragColor = vec4(col, 1.);
 }`;
@@ -62,9 +61,9 @@ export function createShards(shared: Shared, heights: THREE.Texture) {
   geometry.instanceCount = cells.length / 2;
   const material = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
-    uniforms: { uHeat: shared.uHeat, uHeights: { value: heights }, uBurn: shared.uBurn, uTime: shared.uTime, uEdge: shared.uEdge, uHead: { value: new THREE.Matrix4() }, uKey: { value: new THREE.Color() }, uBack: { value: new THREE.Color() }, uKeyAt: { value: TOWARDS.key }, uBackAt: { value: TOWARDS.back }, uLights: { value: 1 } }
+    uniforms: { ...shared, uHeights: { value: heights } }
   });
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false; mesh.renderOrder = 5;
-  return { mesh, uniforms: material.uniforms, dispose() { plate.dispose(); geometry.dispose(); material.dispose(); } };
+  mesh.frustumCulled = false; mesh.renderOrder = 7;
+  return { mesh, dispose() { plate.dispose(); geometry.dispose(); material.dispose(); } };
 }

@@ -1,6 +1,6 @@
 /** Cuts the owner's ember mask artwork out of its grey backdrop: node scripts/bake-ember.cjs */
 const sharp = require('sharp');
-const SRC = 'design-assets/source/ember-mask.webp', OUT = 'public/hero/ember.webp';
+const SRC = 'design-assets/source/ember-mask.webp', OUT = 'src/site/hero/art/ember.webp';
 (async () => {
   const { data, info: { width: w, height: h } } = await sharp(SRC).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const lum = i => (data[i * 3] + data[i * 3 + 1] + data[i * 3 + 2]) / 3;

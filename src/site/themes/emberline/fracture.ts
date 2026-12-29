@@ -1,12 +1,13 @@
 /**
- * Fracture: the owner's own artwork (public/hero/ember.webp, cut out by scripts/bake-ember.cjs)
+ * Fracture: the owner's own artwork (../../hero/art/ember.webp, cut out by scripts/bake-ember.cjs)
  * wrapped around a 3D head, with live reflections and a fire that lights what is around it.
  */
 import * as THREE from 'three';
 import { Mask, Slice, CX, PIVOT, artwork, paint, shell, surface } from '../../hero/kit';
+import art from '../../hero/art/ember.webp';
+import { picture } from '../../hero/offpage';
 
-const face = new Image(); face.src = '/hero/ember.webp';
-export const ready = face.decode();
+const face = picture(art);
 
 /** Artwork pixels to photo coordinates: its eyes land on the eyes in the portrait. */
 const SIZE = .285, LEFT = CX - 607 * SIZE, TOP = 264 - 716 * SIZE;
@@ -18,7 +19,8 @@ const OUTLINE: [y: number, width: number, depth: number][] = [
   [730, 763, 150], [903, 703, 148], [1063, 637, 142], [1196, 509, 130], [1289, 388, 116], [1355, 272, 98], [1394, 94, 72]
 ];
 
-export default function build(): Mask {
+export default async function build(): Promise<Mask> {
+  const image = await face;
   const s = surface(OUTLINE.map(([y, width, depth]) => [Y(y), width / 2 * SIZE, depth] as Slice), 2.05);
   // Fitted to the head in the portrait. Height: hairline to chin, measured from the eyes, which stay put.
   const EYES = 264, rise = (y: number) => EYES + (y - EYES) * (y < EYES ? .9 : .86);
@@ -26,16 +28,16 @@ export default function build(): Mask {
   const near = (y: number, centre: number, spread: number) => Math.exp(-(((y - centre) / spread) ** 2));
   const fit = (dx: number, y: number) => dx * (1 + (-.02 + .08 * near(rise(y), 205, 34) + .08 * near(rise(y), 372, 40)) * Math.min(1, Math.abs(dx) / s.half(y)));
   const skin = artwork(g => {
-      const w = face.naturalWidth * SIZE, h = face.naturalHeight * SIZE;
+      const w = image.width * SIZE, h = image.height * SIZE;
       // Soft, slightly larger copies first, so the sides seen in a turn continue the edge instead of going black.
       g.filter = 'blur(6px)';
-      for (const grow of [1.12, 1.08, 1.04]) g.drawImage(face, CX - (CX - LEFT) * grow, TOP - h * (grow - 1) / 2, w * grow, h * grow);
+      for (const grow of [1.12, 1.08, 1.04]) g.drawImage(image, CX - (CX - LEFT) * grow, TOP - h * (grow - 1) / 2, w * grow, h * grow);
       g.filter = 'none';
-      g.drawImage(face, LEFT, TOP, w, h);
+      g.drawImage(image, LEFT, TOP, w, h);
     }, '#08080a');
 
   // The picture carries its own light; on top of it lies real polish, which reflects the set as the head turns.
-  const head = shell(s, paint(0x030304, { emissive: 0xffffff, emissiveMap: skin, emissiveIntensity: .5, roughness: .4, clearcoat: 1, clearcoatRoughness: .02 }, { picture: true, smudge: .5, scratch: .7, peel: .25 }));
+  const head = shell(s, paint(0x030304, { picture: skin, rough: .4, coat: 1, polish: .02 }, { smudge: .5, scratch: .7, peel: .25 }), 110, 90);      // fine enough to break along natural-looking cracks
 
   // Relief under the picture: nose and brow forward, eye sockets and the wound sunk in.
   const p = head.geometry.attributes.position;
@@ -55,5 +57,5 @@ export default function build(): Mask {
   const g = new THREE.Group();
   g.add(head);
 
-  return { group: g, tuck: true, burn: true };
+  return { group: g, tuck: true, burn: true, shatter: true };
 }

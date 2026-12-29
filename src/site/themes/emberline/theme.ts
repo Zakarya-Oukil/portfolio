@@ -13,7 +13,7 @@ const theme: Theme = {
   },
   scene: { key: 0xffe3c8, rim: 0xff5a08, cool: 0x5f8dd0, haze: 0xb03c04, deep: 0x0a0402, edge: 0xff6a14, sign: .27, air: 'embers' },
   masks: [
-    { id: 'fracture', name: 'Fracture', note: 'Black glass face, split open over fire.', load: () => import('./fracture').then(async m => { await m.ready; return m; }) }
+    { id: 'fracture', name: 'Fracture', note: 'Black glass face, split open over fire.', load: () => import('./fracture') }
   ]
 };
 export default theme;
